@@ -66,6 +66,16 @@ Send only the error shown in the form and the status or field and reason from th
 
 **First report** — send the Core version, provider, expected and actual zone counts, whether readings agree, and the counters above. This is enough for the first review. No test account is required for that report.
 
+## Switching builds on an existing installation
+
+Use this only after verifying the monitor and deciding to enable control. **Existing automations and clients can send real thermostat commands as soon as Core restarts.** Check their targets, retain a backup and save the original monitor ZIP. The December 25 control ZIP has SHA-256 `1e7c228901642e4e002d6361a53a37123124154e036271e908f887de92c5c9d6`. Its 19 files match the monitor except for `myicomfort/_client/__init__.py`. That module sets `READ_ONLY = False`. Both builds have the same version.
+
+For this exact pair, verify the hashes of both ZIPs and compare the installed files against the current ZIP. Stop on any unexpected difference. Extract the destination ZIP in a private directory. Replace only the changed file under `/config/custom_components/myicomfort/_client/` using an atomic rename in that directory. Check all 19 installed files against the destination ZIP. Restart only the HA container. Keep the existing config entry and login. Reloading the entry alone can leave the old Python module in memory.
+
+Check the same climate entity and download entry diagnostics. Expect `read_only: false`, the expected available zones, and zero writes before any commands. Verify that reads advance on the next scheduled poll. Compare the mode, target and fan with the app. A successful startup verifies the build selection. Testing a real command is a separate step.
+
+To return to observation, repeat the switch with the verified monitor ZIP, restart Core and confirm `read_only: true`. This preserves the login and registry. If Core cannot start, restore the verified monitor module in the host's mounted configuration directory before starting Core. Switching builds does not undo any changes already sent to the thermostat.
+
 ## 4. Optional separate HA user for direct checks
 
 Only use this if you want direct checks from the Mac running this workspace. An ordinary HA login can still control other devices. The monitor guard protects this integration only. If that access is too broad, stay with the manual report above.

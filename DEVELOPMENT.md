@@ -14,9 +14,13 @@ uv pip install --python .test/bin/python homeassistant==2026.12.3 pytest-asyncio
 .test/bin/python scripts/check.py
 .test/bin/python scripts/monitor.py
 .test/bin/python scripts/check_monitor.py
+.test/bin/python scripts/monitor.py --control
+.test/bin/python scripts/check_monitor.py --control
 ```
 
 Repeat in separate environments with homeassistant==2026.8.3, 2026.9.0, 2026.10.4 and 2026.11.0. The coverage check requires over 95% in each module and 100% for config_flow.py. The archive check extracts `dist/myicomfort-monitor.zip` into a temporary directory, starts HA there, exercises sign-in, HTTP status and field-level warnings before entry creation, stale readings and recovery, and asserts the HA and client guards prevent all PUTs. The ZIP is for [observation only](LIVE-TEST.md). The source folder has controls enabled.
+
+With `--control`, the builder packages the unmodified runtime in `dist/myicomfort-control.zip`. The corresponding check runs the integration test suite against that extracted ZIP with synthetic responses and outbound sockets disabled. The default commands still build and test the read-only monitor. See [switching builds](LIVE-TEST.md#switching-builds-on-an-existing-installation) for deployment and rollback.
 
 To reproduce the old behavior independently, use a separate environment from the parent directory. Keep commit 84c1524 available in the integration's history.
 

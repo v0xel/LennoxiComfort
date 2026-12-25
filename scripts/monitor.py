@@ -1,5 +1,6 @@
-"""Package the first live check with thermostat writes disabled."""
+"""Package the integration. Thermostat writes are disabled by default."""
 
+import argparse
 import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -29,7 +30,7 @@ FILES = (
 )
 
 
-def build(target: Path) -> None:
+def build(target: Path, *, control: bool = False) -> None:
     """Include only known runtime files, never local state or credentials."""
     target.parent.mkdir(parents=True, exist_ok=True)
     if json.loads((SOURCE / "manifest.json").read_text())["requirements"]:
@@ -37,7 +38,7 @@ def build(target: Path) -> None:
     with ZipFile(target, "w") as archive:
         for name in FILES:
             content = (SOURCE / name).read_bytes()
-            if name == "_client/__init__.py":
+            if name == "_client/__init__.py" and not control:
                 content = b'"""Read-only thermostat observation build."""\n\nREAD_ONLY = True\n'
             info = ZipInfo("myicomfort/" + name)
             info.external_attr = 0o100644 << 16
@@ -45,4 +46,10 @@ def build(target: Path) -> None:
 
 
 if __name__ == "__main__":
-    build(ROOT / "dist" / "myicomfort-monitor.zip")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--control", action="store_true", help="Enable thermostat writes"
+    )
+    control = parser.parse_args().control
+    variant = "control" if control else "monitor"
+    build(ROOT / "dist" / f"myicomfort-{variant}.zip", control=control)

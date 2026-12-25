@@ -1,5 +1,6 @@
-"""Start HA against the extracted monitor archive, away from the working tree."""
+"""Start HA against the selected archive, away from the working tree."""
 
+import argparse
 import shutil
 import subprocess
 import sys
@@ -8,15 +9,24 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--control", action="store_true", help="Test the control build")
+control = parser.parse_args().control
+variant = "control" if control else "monitor"
 with TemporaryDirectory() as tmp:
     work = Path(tmp)
-    with ZipFile(ROOT / "dist/myicomfort-monitor.zip") as archive:
+    with ZipFile(ROOT / "dist" / f"myicomfort-{variant}.zip") as archive:
         archive.extractall(work / "custom_components")
     tests = work / "tests"
     tests.mkdir()
     shutil.copyfile(ROOT / "tests/conftest.py", tests / "conftest.py")
     shutil.copytree(ROOT / "tests/fixtures", tests / "fixtures")
-    shutil.copyfile(ROOT / "scripts/monitor_smoke.py", tests / "test_monitor.py")
+    if control:
+        shutil.copyfile(ROOT / "README.md", work / "README.md")
+        for path in (ROOT / "tests").glob("test_*.py"):
+            shutil.copyfile(path, tests / path.name)
+    else:
+        shutil.copyfile(ROOT / "scripts/monitor_smoke.py", tests / "test_monitor.py")
     subprocess.run(
         [
             sys.executable,
