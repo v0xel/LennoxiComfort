@@ -4,12 +4,14 @@ This guide is for a new iComfort installation on an existing HA Container. Use *
 
 **Use the latest read-only build.** Check the archive with `shasum -a 256 myicomfort-monitor.zip` on macOS or `sha256sum myicomfort-monitor.zip` on Linux before copying it. The December 25 build for HA 2026.8.3 and later has SHA-256 `3265fc54c2471046e7a23aa08397af60f466ec93e47698ff00c29c4a0338e0c6`. Earlier copies require a newer HA version.
 
+Build the read-only archive from the repository root with `python3 scripts/monitor.py`. The ZIP is generated locally in `dist/`. For the control-enabled archive, see [development and validation](DEVELOPMENT.md).
+
 ## 1. Prepare the host
 
 1. In HA open **Settings → System → Repairs → ⋮ → System information**. Check the Core version. The minimum is **2026.8.3**. If your container runs 2026.8.3, you can keep that version for this test. For older versions stop before copying.
 2. Under **Settings → System → Backups**, make a [backup](https://www.home-assistant.io/common-tasks/general/backups/) and keep it and its recovery key private. Choose a time when a brief HA restart is acceptable. Pause any broad climate automations that might react to new entities.
 3. Confirm the thermostat appears in the Lennox iComfort WiFi or AirEase Comfort Sync app. S30 and E30 are unsupported. Note your expected zones and temperatures privately.
-4. Transfer `LennoxiComfort/dist/myicomfort-monitor.zip` from this workspace to a working directory on the Docker host using your existing file transfer method. If Docker is already available locally for that host, work directly in the ZIP's directory. Run the following commands in a shell with Docker access. Substitute the actual container name for `homeassistant`.
+4. Transfer `dist/myicomfort-monitor.zip` from your checkout to a working directory on the Docker host using your existing file transfer method. If Docker is already available locally for that host, work directly in the ZIP's directory. Run the following commands in a shell with Docker access. Substitute the actual container name for `homeassistant`.
 
 ```sh
 docker ps --format '{{.Names}}  {{.Image}}'
@@ -76,30 +78,9 @@ Check the same climate entity and download entry diagnostics. Expect `read_only:
 
 To return to observation, repeat the switch with the verified monitor ZIP, restart Core and confirm `read_only: true`. This preserves the login and registry. If Core cannot start, restore the verified monitor module in the host's mounted configuration directory before starting Core. Switching builds does not undo any changes already sent to the thermostat.
 
-## 4. Optional separate HA user for direct checks
+## 4. Optional API checks
 
-Only use this if you want direct checks from the Mac running this workspace. An ordinary HA login can still control other devices. The monitor guard protects this integration only. If that access is too broad, stay with the manual report above.
-
-1. As the owner, open [Settings → People → Users](https://www.home-assistant.io/docs/configuration/user-configuration/). Choose **Add user**. If Users is hidden, enable Advanced mode in your profile. Create `icomfort-test` with a unique password. Leave **Administrator off**, enable **Local access only**, and leave the user active. No person, presence tracking, Docker access or vendor account is needed.
-2. In a private browser window on the LAN, sign in as that user and verify the account name. For direct API checks, open **Profile → Security → Long-lived access tokens → Create token**. Name it `icomfort-observation`. [These tokens last up to ten years](https://contributors.home-assistant.io/core/internals/auth-api/#long-lived-access-tokens), so revoke this one immediately after testing.
-3. On the Mac running this workspace, use the following Terminal command. Paste the token at the hidden prompt only. This creates a private file outside both repositories and refuses to overwrite an existing file.
-
-```sh
-python3 - <<'PY'
-import getpass, os
-from pathlib import Path
-folder = Path.home() / ".config" / "icomfort-test"
-folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-token = getpass.getpass("Temporary HA token (hidden): ").strip()
-if not token:
-    raise SystemExit("No token supplied")
-with os.fdopen(os.open(folder / "ha.token", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as out:
-    out.write(token)
-PY
-```
-
-4. Clear the clipboard. Tell me the reachable HA base URL, the specific `climate.*` entity IDs you approve for observation and that the local token is ready. **Never paste the token into chat.** Prefer your existing trusted HTTPS address. If the Mac cannot reach HA securely, keep the manual report path. Do not open router ports or turn off authentication. The intended [API check](https://contributors.home-assistant.io/core/internals/rest-api/) is limited to GET requests for the named entities. No service calls or changes to the thermostat.
-5. Revoke the token under that user's **Profile → Security**, then deactivate or remove the user under **Settings → People → Users**. Delete the private `~/.config/icomfort-test/ha.token` file. Removing this user leaves the integration's cloud login intact.
+For automated observation, use a dedicated non-admin account and the [Home Assistant REST API](https://contributors.home-assistant.io/core/internals/rest-api/). Read only the selected zone with `GET /api/states/<entity_id>`. An ordinary account may still control other devices. Keep the token private, use a trusted encrypted connection and revoke temporary access after the test. An unchanged state timestamp can mean the readings stayed the same. Use entry diagnostics to check whether cloud polls are succeeding.
 
 ## 5. Roll back this fresh install
 

@@ -1,25 +1,49 @@
-# Lennox iComfort WiFi and AirEase Comfort Sync
+# Lennox iComfort WiFi and AirEase Comfort Sync for Home Assistant
 
-Control manual heating, cooling, fan and Away settings from Home Assistant through the thermostat account you already use. Each gateway appears as a device. Each selected zone has one climate entity. You can monitor several floors together or adjust one room while leaving the others on their current settings.
+Control a legacy cloud thermostat from a Home Assistant dashboard or automation. Each gateway appears as a device, with one `climate` entity per selected zone. You can set temperatures, change heating and cooling modes, adjust the fan and manage Away mode.
 
-**Development candidate.** This branch requires Home Assistant 2026.8.3 or later and includes the async client inside the component folder. It has been tested with simulated cloud responses on Core 2026.8.3, 2026.9.0, 2026.10.4, 2026.11.0 and 2026.12.3. Use the [read-only Home Assistant Container guide](LIVE-TEST.md) for a first live test. Keep existing installations on their working release until hardware behavior and migration have been reviewed. The same folder works across the tested versions. HA 2026.8.3 needs no extra packages.
+This fork builds on **Jacob Southard’s [LennoxiComfort v3.4.1](https://github.com/thevoltagesource/LennoxiComfort/tree/v3.4.1)** and the earlier work of **[Jerome Avondo](https://github.com/ut666)**. See [project history and credits](#project-history-and-credits) for the original integration, client and contributors.
 
-The intended devices are legacy Lennox iComfort WiFi thermostats linked to myicomfort.com and AirEase Comfort Sync thermostats linked to mycomfortsync.com. **S30 and E30 are unsupported.** Internet access and a working provider account are required. The component does not discover local network devices or provide local control.
+> **4.0.0-dev.0 · Development build**
+>
+> Requires Home Assistant Core **2026.8.3 or later**. The source folder enables real thermostat commands. For a first test, use the [read-only Container guide](LIVE-TEST.md). Existing YAML users should review the [migration and rollback steps](#upgrade-from-yaml) before replacing a working installation.
 
-**Live testing.** On one single-zone Lennox iComfort WiFi installation with HA Container 2026.12.3, readings matched the Lennox app. The owner saw a one-degree target change and both mode changes (Heat → Off → Heat) appear in the app after using HA. All 61 checks during a separate hour of monitoring found the same entity and device. Two earlier lookup misses remain unexplained.
+[Setup](#installation-and-setup) · [Dashboard card](#dashboard-card) · [Actions](#actions-and-examples) · [Troubleshooting](#updates-and-troubleshooting) · [Development](DEVELOPMENT.md)
 
-Physical equipment operation, cooling, fan and Away commands, AirEase, multiple zones and YAML migration still need live verification.
+## Compatibility
+
+| Thermostat | Account | Test coverage |
+| --- | --- | --- |
+| Lennox iComfort WiFi | `myicomfort.com` | One live single-zone installation and simulated responses |
+| AirEase Comfort Sync | `mycomfortsync.com` | Simulated responses only |
+| Lennox iComfort S30 or E30 | — | Unsupported |
+
+The integration polls the provider over the internet. Confirm that the thermostat appears in the provider app before setup. Local control is unavailable.
+
+## What changed since 3.4.1
+
+| Area | Changes in this fork |
+| --- | --- |
+| Setup | Sign in once per account in **Devices & services**. Discover gateways and zones, configure names and limits, and update credentials in the UI. Legacy YAML starts a reviewed import. |
+| Installation | The asynchronous client ships with the integration. There is no separate Python package to install or publish. |
+| Polling | Zones on the same gateway share cloud reads. A brief outage can leave the last reading visible with a stale flag. Other healthy gateways can keep updating. |
+| Commands | Before writing, the integration checks the gateway, zone and current settings. It reads the result back from the cloud and avoids repeating a write when the reply is unclear. |
+| Troubleshooting | Setup warnings identify the failed request or field. Diagnostics show retries, data age, missing zones and unconfirmed commands. |
+| Compatibility | The minimum Core version changed from 2022.12 to 2026.8.3. The legacy `myicomfort` domain and serial-plus-zone unique ID format are retained. |
+
+### What has been tested
+
+On Home Assistant Container **2026.12.3**, one Lennox iComfort WiFi owner confirmed that readings matched the app. A one-degree target change and **Heat → Off → Heat** sent through Home Assistant appeared in the Lennox app. During a separate hour of monitoring, all 61 checks found the same entity and device. Two earlier lookup misses remain unexplained.
+
+The [offline suite](DEVELOPMENT.md) uses simulated cloud responses on Core 2026.8.3, 2026.9.0, 2026.10.4, 2026.11.0 and 2026.12.3. Physical equipment operation, cooling, fan and Away commands, multiple zones, AirEase and migration from a live YAML installation still need verification.
 
 ## Installation and setup
 
-For development, follow [the offline test instructions](DEVELOPMENT.md). The GitHub repository contains the complete integration, including the [client and license](custom_components/myicomfort/_client/). No separate client installation is needed.
-
-For a control-enabled installation after review, copy the GitHub release’s entire `custom_components/myicomfort` directory into your HA configuration's `custom_components` directory. Include the `_client`, translations and brand folders and restart HA. Use a single installation method.
-
-1. Confirm you can see the intended thermostats in the provider app. Existing YAML users should follow the migration steps below first.
-2. In **Settings → Devices & services → Add integration**, search for **iComfort**.
-3. Choose **Lennox** or **AirEase**, enter the cloud username and current password, then submit. Use the same provider and username for reauthentication or **Reconfigure**. Each provider and username pair has one entry. A gateway can belong to only one entry.
-4. Compare the reported modes, temperatures, gateway and zone numbers with the app. Verify every automation target before enabling control. A new account follows newly discovered gateways and zones. An imported account keeps its explicit selections.
+1. Back up Home Assistant. For an existing YAML installation, start with [Upgrade from YAML](#upgrade-from-yaml).
+2. For **control**, copy the entire [`custom_components/myicomfort`](custom_components/myicomfort/) folder from this checkout into your Home Assistant configuration directory under `custom_components/`. Keep the bundled `_client`, `translations` and `brand` folders. The manifest should be at `<config>/custom_components/myicomfort/manifest.json`. Use one installation method and restart Home Assistant.
+3. Open **Settings → Devices & services → Add integration** and search for **iComfort**.
+4. Choose **Lennox** or **AirEase**, then enter your thermostat cloud username and password. Use the same provider and username for reauthentication or **Reconfigure**. A gateway can belong to only one entry.
+5. Compare the modes, temperatures, gateway and zone numbers with the app before using controls or enabling automations. New accounts follow discovered gateways and zones. Imported accounts keep their explicit selections.
 
 ### Zone settings
 
@@ -38,6 +62,29 @@ Enter finite limits in the displayed thermostat unit. The minimum must be lower 
 If the cloud is temporarily unreachable during import, HA retries after one minute and doubles the interval up to 15 minutes. A rejected password opens a password prompt. After recovery, review the same account's mappings before confirming. Correct username errors in YAML and restart. An unusable selected gateway blocks the import for that account. An unused gateway does not shift system indexes.
 
 **Rollback.** Stop thermostat automations, disable the new entry, restore the private pre-import backup and the previous compatible HA, integration and dependency versions together. The 3.4.1 baseline used `myicomfort==0.7.0`. Restart, verify registry IDs and ensure there is just one controller before resuming. A synthetic registry restore has been tested. A real installation restore is still required.
+
+## Dashboard card
+
+Add a built-in **Thermostat** card to your dashboard and select the zone’s climate entity. In the card editor, add HVAC modes, fan modes and preset modes. You can also paste this into the manual card editor. Replace `climate.downstairs` with your entity ID.
+
+```yaml
+type: thermostat
+entity: climate.downstairs
+name: Downstairs
+show_current_as_primary: false
+features:
+  - type: climate-hvac-modes
+    style: icons
+    hvac_modes: ["off", heat, cool, heat_cool]
+  - type: climate-fan-modes
+    style: dropdown
+    fan_modes: [auto, "on", Circulate]
+  - type: climate-preset-modes
+    style: dropdown
+    preset_modes: [none, away]
+```
+
+The dial adjusts the target. Select `none` to leave Away before changing temperatures. **Away can affect every zone on the gateway.** The read-only build displays the same controls but blocks writes. To show humidity or flag a stale cloud reading in another card, use the climate entity’s `current_humidity` and `cloud_stale` attributes.
 
 ## Actions and examples
 
@@ -88,6 +135,10 @@ For a morning automation, exit Away and wait for successful completion before re
 
 Pause dependent automations. Remove legacy YAML rows so the import will not restart. Delete the entry in **Devices & services** to remove its entities and associations, then remove the component through HACS or remove the manually installed directory and restart HA. This leaves the cloud account and physical thermostat settings intact.
 
-## Credits
+## Project history and credits
 
-Built on Jacob Southard's integration and the original work of [Jerome Avondo](https://github.com/ut666/LennoxPy). See the [MIT license](LICENSE).
+- **Jacob Southard ([@thevoltagesource](https://github.com/thevoltagesource))** created the [original Home Assistant integration](https://github.com/thevoltagesource/LennoxiComfort) and the [myicomfort 0.7.0 Python client](https://github.com/thevoltagesource/myicomfort/tree/v0.7.0). This fork started from integration v3.4.1 (`84c1524`). Its [bundled async client](custom_components/myicomfort/_client/) builds on that client’s protocol and device support.
+- **Jerome Avondo ([@ut666](https://github.com/ut666))** laid the groundwork with [LennoxPy](https://github.com/ut666/LennoxPy), an [early Home Assistant climate component](https://github.com/ut666/Homeassistant/tree/master/custom_components/climate) and [Lennox cloud API research](https://github.com/ut666/LennoxThermoPi-II).
+- Thanks to **stilldisturbing, Jason Sievert, Tony Carmichael and Fred Martin** for their [contributions to the original integration](https://github.com/thevoltagesource/LennoxiComfort/graphs/contributors), including Home Assistant compatibility, setup documentation, humidity reporting and Away controls.
+
+The [integration license](LICENSE) and [bundled client license](custom_components/myicomfort/_client/LICENSE) retain Jacob Southard’s original MIT copyright notices.

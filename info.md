@@ -1,7 +1,5 @@
 # Lennox iComfort WiFi and AirEase Comfort Sync
 
-Legacy cloud thermostats with one climate entity per selected zone. S30 and E30 are unsupported.
+This development build updates [Jacob Southard’s original integration](https://github.com/thevoltagesource/LennoxiComfort/tree/v3.4.1) with UI setup, a bundled async client and cloud readback after commands. Requires Home Assistant **2026.8.3 or later**. S30 and E30 are unsupported.
 
-This development candidate requires HA 2026.8.3 and includes its async client. See the [read-only Container test](LIVE-TEST.md) for a fresh installation. Back up before migrating YAML and verify each zone identity.
-
-Read the [setup, migration and rollback guide](README.md).
+Use the [read-only Container guide](LIVE-TEST.md) for a first test. The standard component enables control. Review [setup, the dashboard card, YAML migration and rollback](README.md) before upgrading.

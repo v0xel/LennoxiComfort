@@ -375,7 +375,7 @@ async def test_guard_missing_zone_and_bad_service_shape(entry):
         await entity.async_set_preset_mode("unknown")
 
 
-async def test_documented_actions(hass, entry, cloud):
+def readme_examples():
     import re
     from pathlib import Path
 
@@ -386,9 +386,25 @@ async def test_documented_actions(hass, entry, cloud):
         (Path(__file__).parents[1] / "README.md").read_text(),
         re.DOTALL,
     )
-    assert len(blocks) == 3
-    for block in blocks:
-        action = yaml.safe_load(block)
+    return [yaml.safe_load(block) for block in blocks]
+
+
+async def test_documented_thermostat_card(hass, entry):
+    (card,) = [item for item in readme_examples() if "action" not in item]
+    assert card["type"] == "thermostat"
+    assert card["entity"] == "climate.downstairs"
+    attrs = hass.states.get(eid(hass)).attributes
+    features = {feature["type"]: feature for feature in card["features"]}
+    assert len(features) == len(card["features"]) == 3
+    for key in ("hvac_modes", "fan_modes", "preset_modes"):
+        feature = features["climate-" + key.replace("_", "-")]
+        assert set(feature[key]) == set(attrs[key])
+
+
+async def test_documented_actions(hass, entry, cloud):
+    actions = [item for item in readme_examples() if "action" in item]
+    assert len(actions) == 3
+    for action in actions:
         if action["action"] == "climate.set_preset_mode":
             await service(hass, "preset_mode", preset_mode="away")
         await hass.services.async_call(
