@@ -5,7 +5,6 @@ from asyncio import sleep
 from collections.abc import Mapping
 from typing import Any
 
-import probatio as vol
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigEntryState,
@@ -32,22 +31,21 @@ from ._client.exceptions import (
     Unavailable,
 )
 from ._client.models import Snapshot
-from .const import DOMAIN, PROVIDERS, UNITS, account, identity, limits
+from .const import DOMAIN, PROVIDERS, UNITS, account, identity, limits, vol
 
 _LOGGER = logging.getLogger(__name__)
+PASSWORD_KEY = getattr(vol, "Secret", str)("password")
 PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
-def schema(defaults: Mapping[str, Any]) -> vol.Schema:
-    return vol.Schema(
-        {
-            vol.Required(
-                "cloud_svc", default=defaults.get("cloud_svc", "lennox")
-            ): vol.In(PROVIDERS),
-            vol.Required("username", default=defaults.get("username", "")): str,
-            vol.Required(vol.Secret("password")): PASSWORD,
-        }
-    )
+def login_fields(defaults: Mapping[str, Any]) -> dict[Any, Any]:
+    return {
+        vol.Required("cloud_svc", default=defaults.get("cloud_svc", "lennox")): vol.In(
+            PROVIDERS
+        ),
+        vol.Required("username", default=defaults.get("username", "")): str,
+        vol.Required(PASSWORD_KEY): PASSWORD,
+    }
 
 
 async def validate(
@@ -202,7 +200,9 @@ class ComfortFlow(ConfigFlow, domain=DOMAIN):
                         )
         return self.async_show_form(
             step_id=step,
-            data_schema=schema(user_input or (entry.data if entry else {})),
+            data_schema=vol.Schema(
+                login_fields(user_input or (entry.data if entry else {}))
+            ),
             errors=errors,
         )
 
@@ -275,7 +275,7 @@ class ComfortFlow(ConfigFlow, domain=DOMAIN):
             return await self._start_import()
         return self.async_show_form(
             step_id="import_auth",
-            data_schema=vol.Schema({vol.Required(vol.Secret("password")): PASSWORD}),
+            data_schema=vol.Schema({vol.Required(PASSWORD_KEY): PASSWORD}),
             errors={"base": "invalid_auth"},
         )
 

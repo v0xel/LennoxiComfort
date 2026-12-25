@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        core: ["2026.11.0", "2026.12.3", "pre"]
+        core: ["2026.8.3", "2026.9.0", "2026.10.4", "2026.11.0", "2026.12.3", "pre"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

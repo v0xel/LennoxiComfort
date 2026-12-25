@@ -4,9 +4,9 @@ import asyncio
 from collections import defaultdict
 from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
+from inspect import signature
 from typing import Any
 
-import probatio as vol
 from homeassistant.config import config_per_platform
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import Platform
@@ -22,7 +22,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from ._client.client import Client
 from ._client.exceptions import ClientError, InvalidCredentials
-from .const import DOMAIN, account, identity
+from .const import DOMAIN, account, identity, vol
 from .coordinator import Gateway
 
 PLATFORMS = [Platform.CLIMATE]
@@ -65,6 +65,10 @@ def mapping_issue(
     if not problem:
         ir.async_delete_issue(hass, DOMAIN, key)
         return
+    # Older Core releases only support integration-level repair issues.
+    context: dict[str, Any] = {}
+    if "config_entry_id" in signature(ir.async_create_issue).parameters:
+        context["config_entry_id"] = entry_id
     ir.async_create_issue(
         hass,
         DOMAIN,
@@ -72,7 +76,7 @@ def mapping_issue(
         is_fixable=False,
         severity=ir.IssueSeverity.ERROR,
         translation_key="mapping",
-        config_entry_id=entry_id,
+        **context,
     )
 
 
@@ -255,7 +259,7 @@ class Runtime:
             gateway.active = False
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ComfortEntry) -> None:
+async def async_setup_entry(hass: HomeAssistant, entry: ComfortEntry) -> bool | None:
     runtime = entry.runtime_data = Runtime(hass, entry)
     entry.async_on_unload(runtime.close)
     await runtime.inventory()
@@ -263,14 +267,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ComfortEntry) -> None:
         async_track_time_interval(hass, runtime.inventory, timedelta(minutes=15))
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Before Core 2026.11 both entry methods required boolean results.
+    return (
+        None
+        if hasattr(hass.config_entries, "async_unload_platforms_or_raise")
+        else True
+    )
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ComfortEntry) -> None:
-    await hass.config_entries.async_unload_platforms_or_raise(entry, PLATFORMS)
+async def async_unload_entry(hass: HomeAssistant, entry: ComfortEntry) -> bool | None:
+    if hasattr(hass.config_entries, "async_unload_platforms_or_raise"):
+        await hass.config_entries.async_unload_platforms_or_raise(entry, PLATFORMS)
+        return None
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_remove_config_entry_device(
-    hass: HomeAssistant, entry: ComfortEntry, device: dr.AnyDeviceEntry
+    hass: HomeAssistant, entry: ComfortEntry, device: dr.DeviceEntry
 ) -> bool:
     return all(
         serial not in entry.runtime_data.present

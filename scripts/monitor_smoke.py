@@ -15,15 +15,18 @@ from custom_components.myicomfort.diagnostics import async_get_config_entry_diag
 
 async def test_archive(hass, cloud):
     assert Path(myicomfort.__file__).resolve().is_relative_to(Path.cwd())
-    result = await hass.config_entries.flow.async_init(
-        "myicomfort", context={"source": "user"}, data=LOGIN
+    form = await hass.config_entries.flow.async_init(
+        "myicomfort", context={"source": "user"}
     )
+    assert form["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(form["flow_id"], LOGIN)
     await hass.async_block_till_done()
     entry = result["result"]
     assert entry.state == ConfigEntryState.LOADED
     gateway = entry.runtime_data.gateways["gw"]
     zone = er.async_get(hass).async_get_entity_id("climate", "myicomfort", "gwz0")
     assert hass.states.get(zone).state == "heat"
+    assert hass.states.get(zone).attributes["temperature"] == 67
     cloud.rows["gw"][0]["Indoor_Temp"] = 72
     await gateway.async_refresh()
     assert hass.states.get(zone).attributes["current_temperature"] == 72
@@ -55,6 +58,21 @@ async def test_archive(hass, cloud):
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     assert diagnostics["read_only"] and diagnostics["gateways"][0]["writes"] == 0
     assert len(cloud.calls) == before + 1 and not cloud.puts
+    cloud.rows["gw"][0].update(
+        Operation_Mode=3,
+        Pref_Temp_Units=1,
+        Indoor_Temp=20,
+        Heat_Set_Point=20,
+        Cool_Set_Point=25,
+    )
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    refreshed = hass.states.get(zone)
+    assert refreshed.state == "heat_cool"
+    assert refreshed.attributes["current_temperature"] == 68
+    assert refreshed.attributes["target_temp_low"] == 68
+    assert refreshed.attributes["target_temp_high"] == 77
+    assert not cloud.puts
 
 
 async def test_setup_warning_before_entry(hass, cloud, caplog):

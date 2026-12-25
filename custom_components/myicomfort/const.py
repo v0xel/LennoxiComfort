@@ -2,14 +2,21 @@
 
 import math
 from collections.abc import Mapping
+from importlib import import_module
 from typing import Any
 
-import probatio as vol
-from homeassistant.components.climate import DEFAULT_MAX_TEMP, DEFAULT_MIN_TEMP
+from homeassistant.components.climate import PLATFORM_SCHEMA
+from homeassistant.components.climate.const import DEFAULT_MAX_TEMP, DEFAULT_MIN_TEMP
 from homeassistant.const import UnitOfTemperature as Unit
 from homeassistant.helpers import config_validation as cv
 from homeassistant.util.unit_conversion import TemperatureConverter
 
+# Match Core's schema engine even if both packages exist in the container.
+vol = import_module(
+    "probatio"
+    if type(PLATFORM_SCHEMA).__module__.startswith("probatio.")
+    else "voluptuous"
+)
 DOMAIN = "myicomfort"
 PROVIDERS = {"lennox": "Lennox", "airease": "AirEase"}
 UNITS = (Unit.FAHRENHEIT, Unit.CELSIUS)

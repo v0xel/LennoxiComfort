@@ -21,7 +21,7 @@ for filename in ("client.py", "exceptions.py", "models.py", "py.typed", "LICENSE
 assert read(COMPONENT / "strings.json") == read(COMPONENT / "translations/en.json")
 assert read(ROOT / "hacs.json") == {
     "name": manifest["name"],
-    "homeassistant": "2026.11.0",
+    "homeassistant": "2026.8.3",
 }
 for size, suffix in [(256, ""), (512, "@2x")]:
     header = (COMPONENT / f"brand/icon{suffix}.png").read_bytes()[:24]

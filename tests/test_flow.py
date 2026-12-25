@@ -1,6 +1,5 @@
 from copy import deepcopy
 
-import probatio as vol
 import pytest
 from conftest import LOGIN
 from homeassistant.config_entries import ConfigEntryState
@@ -10,7 +9,12 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 
 from custom_components.myicomfort.climate import PLATFORM_SCHEMA
-from custom_components.myicomfort.const import DOMAIN, finite, position, provider
+from custom_components.myicomfort.const import DOMAIN, finite, position, provider, vol
+
+if hasattr(vol, "to_field_list"):
+    form_fields = vol.to_field_list
+else:
+    from voluptuous_serialize import convert as form_fields
 
 ROW = {
     **LOGIN,
@@ -34,16 +38,25 @@ async def submit(hass, form, data):
     return result
 
 
+def assert_password_field(form):
+    fields = form_fields(form["data_schema"], custom_serializer=cv.custom_serializer)
+    password = next(field for field in fields if field["name"] == "password")
+    assert password["selector"]["text"]["type"] == "password"
+    assert password["required"] and "default" not in password
+    assert LOGIN["password"] not in str(fields)
+    if hasattr(vol, "Secret"):
+        assert password["secret"] is True
+
+
 async def test_login(hass, cloud):
     form = await begin(hass)
     assert form["step_id"] == "user"
-    assert vol.to_field_list(
-        form["data_schema"], custom_serializer=cv.custom_serializer
-    )
+    assert_password_field(form)
     for status, error in [(401, "invalid_auth"), (503, "cannot_connect")]:
         cloud.failed["GetSystemsInfo"] = status
         form = await submit(hass, form, LOGIN)
         assert form["errors"]["base"] == error
+        assert_password_field(form)
     cloud.failed.clear()
     cloud.systems.clear()
     form = await submit(hass, form, LOGIN)
@@ -74,6 +87,7 @@ async def test_update(hass, cloud, entry, source):
         dict(entry.data) if source == "reauth" else None,
         entry_id=entry.entry_id,
     )
+    assert_password_field(form)
     form = await submit(hass, form, {**LOGIN, "username": "different"})
     assert form["errors"]["base"] == "wrong_account"
     cloud.systems[0]["Gateway_SN"] = "other"
@@ -156,7 +170,7 @@ async def test_options(hass, cloud, entry):
         result = await manager.async_init(entry.entry_id)
         result = await manager.async_configure(result["flow_id"], {"zone": uid})
         assert result["step_id"] == "limits"
-        assert vol.to_field_list(
+        assert form_fields(
             result["data_schema"], custom_serializer=cv.custom_serializer
         )
         return result["flow_id"]
@@ -500,7 +514,7 @@ async def test_import_auth_preserves_positions_and_names(hass, cloud):
         form["errors"] == {"base": "invalid_auth"} and form["step_id"] == "import_auth"
     )
     assert not ir.async_get(hass).async_get_issue(DOMAIN, "migration_0")
-    assert LOGIN["password"] not in str(form["data_schema"])
+    assert_password_field(form)
     cloud.failed.clear()
     preview = await submit(hass, form, {"password": "corrected"})
     assert preview["description_placeholders"]["zones"] == "First floor → gwz0"

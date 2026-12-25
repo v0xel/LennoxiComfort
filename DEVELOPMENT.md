@@ -16,7 +16,7 @@ uv pip install --python .test/bin/python homeassistant==2026.12.3 pytest-asyncio
 .test/bin/python scripts/check_monitor.py
 ```
 
-Repeat with homeassistant==2026.11.0. The coverage check requires over 95% in each module and 100% for config_flow.py. The archive check extracts `dist/myicomfort-monitor.zip` into a temporary directory, starts HA there, exercises sign-in, HTTP status and field-level warnings before entry creation, stale readings and recovery, and asserts the HA and client guards prevent all PUTs. The ZIP is for [observation only](LIVE-TEST.md). The source folder has controls enabled.
+Repeat in separate environments with homeassistant==2026.8.3, 2026.9.0, 2026.10.4 and 2026.11.0. The coverage check requires over 95% in each module and 100% for config_flow.py. The archive check extracts `dist/myicomfort-monitor.zip` into a temporary directory, starts HA there, exercises sign-in, HTTP status and field-level warnings before entry creation, stale readings and recovery, and asserts the HA and client guards prevent all PUTs. The ZIP is for [observation only](LIVE-TEST.md). The source folder has controls enabled.
 
 To reproduce the old behavior independently, use a separate environment from the parent directory. Keep commit 84c1524 available in the integration's history.
 
@@ -35,6 +35,12 @@ The [thermostat artwork](artwork/thermostat.svg) is an original placeholder for 
 magick -background none -density 384 artwork/thermostat.svg -resize 256x256 -strip PNG32:custom_components/myicomfort/brand/icon.png
 magick -background none -density 384 artwork/thermostat.svg -resize 512x512 -strip PNG32:custom_components/myicomfort/brand/icon@2x.png
 ```
+
+## Home Assistant compatibility
+
+The integration uses the validation library behind Core's climate schema. Core 2026.8.3 uses Voluptuous. Later tested versions use Probatio. Both get a password selector without a saved default. Core 2026.8 through 2026.10 read the original names for five temperature properties and require boolean results from entry setup and unload. The aliases reuse the same native thermostat values, so HA performs the display conversion once. Core 2026.11 and later use the native property names and exception-based unload. Repair issues are linked to their entry where Core supports the parameter.
+
+The extracted ZIP check exercises the sign-in form, current temperature, a reload with a Celsius thermostat and Fahrenheit display, both range endpoints and blocked writes.
 
 ## Cloud failures
 

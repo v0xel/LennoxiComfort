@@ -2,11 +2,11 @@
 
 This guide is for a new iComfort installation on an existing HA Container. Use **myicomfort-monitor.zip** for this test. It includes the async client, requires no pip install or YAML, and blocks thermostat writes even if HA shows controls. The regular source folder permits writes. The monitor build still signs into the provider, polls the cloud and creates normal HA configuration and registry records.
 
-**Use the latest read-only build.** Check the archive with `shasum -a 256 myicomfort-monitor.zip` on macOS or `sha256sum myicomfort-monitor.zip` on Linux before copying it. The December 25 setup logging build has SHA-256 `1d8d4fed11d471f02828d1f0ae1fe3d22e245c42bd15696c42793854cb05d07d`. Use this copy for HTTP failure diagnostics.
+**Use the latest read-only build.** Check the archive with `shasum -a 256 myicomfort-monitor.zip` on macOS or `sha256sum myicomfort-monitor.zip` on Linux before copying it. The December 25 build for HA 2026.8.3 and later has SHA-256 `3265fc54c2471046e7a23aa08397af60f466ec93e47698ff00c29c4a0338e0c6`. Earlier copies require a newer HA version.
 
 ## 1. Prepare the host
 
-1. In HA open **Settings → System → Repairs → ⋮ → System information**. Check the Core version. Minimum **2026.11.0**. Tested offline on 2026.11.0 and 2026.12.3. If older, stop and report the version before upgrading.
+1. In HA open **Settings → System → Repairs → ⋮ → System information**. Check the Core version. The minimum is **2026.8.3**. If your container runs 2026.8.3, you can keep that version for this test. For older versions stop before copying.
 2. Under **Settings → System → Backups**, make a [backup](https://www.home-assistant.io/common-tasks/general/backups/) and keep it and its recovery key private. Choose a time when a brief HA restart is acceptable. Pause any broad climate automations that might react to new entities.
 3. Confirm the thermostat appears in the Lennox iComfort WiFi or AirEase Comfort Sync app. S30 and E30 are unsupported. Note your expected zones and temperatures privately.
 4. Transfer `LennoxiComfort/dist/myicomfort-monitor.zip` from this workspace to a working directory on the Docker host using your existing file transfer method. If Docker is already available locally for that host, work directly in the ZIP's directory. Run the following commands in a shell with Docker access. Substitute the actual container name for `homeassistant`.

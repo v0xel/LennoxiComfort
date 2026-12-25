@@ -1,20 +1,19 @@
 """Climate controls for Lennox iComfort WiFi and AirEase Comfort Sync."""
 
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import probatio as vol
-from homeassistant.components.climate import (
+from homeassistant.components.climate import PLATFORM_SCHEMA as BASE_SCHEMA
+from homeassistant.components.climate import ClimateEntity
+from homeassistant.components.climate.const import (
     FAN_AUTO,
     FAN_ON,
     PRESET_AWAY,
     PRESET_NONE,
-    ClimateEntity,
     HVACAction,
     HVACMode,
 )
-from homeassistant.components.climate import PLATFORM_SCHEMA as BASE_SCHEMA
-from homeassistant.components.climate import ClimateEntityFeature as Feature
+from homeassistant.components.climate.const import ClimateEntityFeature as Feature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.entity_platform import (
@@ -24,7 +23,7 @@ from homeassistant.helpers.entity_platform import (
 from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 
 from . import ComfortEntry
-from .const import UNITS, finite, limits, position, provider
+from .const import UNITS, finite, limits, position, provider, vol
 from .coordinator import Command, Gateway, invalid
 from .entity import ZoneEntity
 
@@ -147,6 +146,14 @@ class ComfortClimate(ZoneEntity, ClimateEntity):
             if self.zone and self.hvac_mode == HVACMode.HEAT_COOL
             else None
         )
+
+    # Older Core reads the same thermostat-unit values under the original names.
+    if not TYPE_CHECKING and not hasattr(ClimateEntity, "native_temperature_unit"):
+        temperature_unit = native_temperature_unit
+        current_temperature = native_current_temperature
+        target_temperature = native_target_temperature
+        target_temperature_high = native_target_temperature_high
+        target_temperature_low = native_target_temperature_low
 
     @property
     def hvac_action(self) -> HVACAction | None:
