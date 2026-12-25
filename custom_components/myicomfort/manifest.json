@@ -1,11 +1,12 @@
 {
-    "domain": "myicomfort",
-    "name": "Lennox iComfort WiFI",
-    "version": "3.4.1",
-    "documentation": "https://github.com/thevoltagesource/LennoxiComfort",
-    "issue_tracker": "https://github.com/thevoltagesource/LennoxiComfort/issues",
-    "dependencies": [],
-    "codeowners": ["@thevoltagesource"],
-    "requirements": ["voluptuous", "myicomfort==0.7.0"],
-    "iot_class": "Cloud Polling"
-  }
+  "domain": "myicomfort",
+  "name": "Lennox iComfort WiFi and AirEase Comfort Sync",
+  "codeowners": ["@thevoltagesource"],
+  "config_flow": true,
+  "documentation": "https://github.com/thevoltagesource/LennoxiComfort",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/thevoltagesource/LennoxiComfort/issues",
+  "requirements": [],
+  "version": "4.0.0-dev.0"
+}

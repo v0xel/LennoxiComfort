@@ -1,328 +1,206 @@
-"""
-Lennox iComfort WiFi Climate Component for Home Assisant.
+"""Climate controls for Lennox iComfort WiFi and AirEase Comfort Sync."""
 
-By Jacob Southard (github.com/thevoltagesource)
-Based on the work of Jerome Avondo (github.com/ut666)
+from collections.abc import Mapping
+from typing import Any
 
-Tested against Home Assistant Version: 2024.1.0
-
-Notes:
-  The away mode set points can only be set on the thermostat.  The code below
-  prevents changing set points when in away mode so there are no surprises
-  when leaving away mode.
-
-Issues:
-
-Ideas/Future:
-
-Change log:
-  20240417 - Auxiliary heater is deprecated in HA COre 2024.4
-             Removed ClimateEntityFeature.AUX_HEAT from SUPPORTED_FLAGS
-             Removed is_aux_heat property, turn_aux_heat_on/turn_aux_heat_off methods
-  20240103 - Changed const CURRENT_HVAC_* to use HVACAction.*
-             Changed const HVAC_MODE_* to use HVACMode.*
-             Changed const SUPPORT_* to use ClimateEntityFeature.*
-             Changed const TEMP_* to use UnitOfTemperature.*
-  20221130 - Create unique_id property which is generated as the seystem serial
-             number and the zone  <sn>z<zone>.
-  20211207 - Map api state = 3 (system waiting) as CURRENT_HVAC_IDLE. Add 
-             item system_waiting to extra_device_attributes as (boolean) True
-             when state = 3 otherwise False.
-  20211206 - Added SUPPORT_AUX_HEAT. Made required changes to integration to 
-             handle aux/emergency heat mode. API also required changes so the
-             required version was updated (>= v0.5.x).
-             also updated to support this mode.
-  20210609 - Bug Fix - Changed set_temperature logic to handle the way HomeKit
-             updates set points. Changed changed device_state_attributes to
-             extras_state_attributes to match climate platform change in 
-             HA 2021.4
-  20210507 - Update manifest.json file to add required items.
-  20200620 - Changed from ClimateDevice to CliemateEntity to support new
-             climate standard introduced in HA v0.110.
-  20200222 - Bump API version number.
-  20191222 - Bug fix - bump API version which addressed a zone selection bug.         
-  20191221 - Added support for AirEase thermostats.           
-  20190721 - Added ability to select cloud service (Lennox or AirEase).
-             Now verifies cloud API connection before adding entity to HA.
-             Requires myicomfort API v0.3.0 or higher
-  20190720 - Changed code to be HA Climate 1.0 compliant. The climate
-             integration was redesigned in Home Assistant 0.96.
-  20190505 - Moved requirements to manifest.json. Bumped API requirement to
-             myicomfort=0.2.1
-  20190314 - Changeed climate.const import to match HA change. Changed layout
-             to match new HA 0.88 architecture.
-  20190127 - Fixed items flagged by flask8 and pylint
-  20190125 - Switched reliance from local api file to PyPI hosted myicomfort
-             project. Moved import statement and added REQUIREMENTS variable
-             to match HA coding standards.
-  20190111 - Cleaned up code.
-  20181211 - Changed state() to return item from list of STATE_* constants so
-             the state will display in Lovelace. Removed manual entry of
-             current humidity in device attributes as 0.83 does this natively
-             now.
-  20181202 - Updated to work with changes made to API. Added configurable min
-             and max temp properties.
-  20181129 - Added TEMP_UNITS list and created property for temperature_unit to
-             report units used by tstat.
-  20181126 - Switched fan and op modes to report/accept HA STATE constants so
-             component meets current HA standards. This change fixes
-             compactibility with the Lovelace thermostate card. Cleaned up
-             notes/documentation.
-  20181125 - Cleaned up and simplified code. Using _api properties directly
-             instead of copying to other variables.
-  20181124 - Changed Away Mode response to fit current standards.
-  20180218 - Initial commit. Provides sensor data and allows control of all
-             manual modes.
-
-"""
-
-import logging
-
-import voluptuous as vol
-
-import homeassistant.helpers.config_validation as cv
-from homeassistant.components.climate import ClimateEntity, PLATFORM_SCHEMA
-from homeassistant.components.climate.const import (
-    HVACAction,
-    HVACMode,
+import probatio as vol
+from homeassistant.components.climate import (
+    FAN_AUTO,
+    FAN_ON,
     PRESET_AWAY,
     PRESET_NONE,
-    ClimateEntityFeature,
-    FAN_ON,
-    FAN_AUTO,
-    ATTR_TARGET_TEMP_LOW,
-    ATTR_TARGET_TEMP_HIGH,
+    ClimateEntity,
+    HVACAction,
+    HVACMode,
 )
-from homeassistant.const import (
-    CONF_USERNAME, CONF_PASSWORD, 
-    UnitOfTemperature, 
-    ATTR_TEMPERATURE)
+from homeassistant.components.climate import PLATFORM_SCHEMA as BASE_SCHEMA
+from homeassistant.components.climate import ClimateEntityFeature as Feature
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.entity_platform import (
+    AddConfigEntryEntitiesCallback,
+    AddEntitiesCallback,
+)
+from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 
-_LOGGER = logging.getLogger(__name__)
+from . import ComfortEntry
+from .const import UNITS, finite, limits, position, provider
+from .coordinator import Command, Gateway, invalid
+from .entity import ZoneEntity
 
-# HA doesn't have a 'circulate' mode defined for fan.
-FAN_CIRCULATE = 'Circulate'
-
-SUPPORT_FLAGS = (ClimateEntityFeature.TARGET_TEMPERATURE |
-                 ClimateEntityFeature.TARGET_TEMPERATURE_RANGE |
-                 ClimateEntityFeature.PRESET_MODE |
-                 ClimateEntityFeature.FAN_MODE)
-
-FAN_MODES = [
-    FAN_AUTO, FAN_ON, FAN_CIRCULATE
-]
-
-HVAC_MODES = [
-    HVACMode.OFF, HVACMode.HEAT, HVACMode.COOL, HVACMode.HEAT_COOL
-]
-
-HVAC_ACTIONS = [
-    HVACAction.IDLE, HVACAction.HEATING, HVACAction.COOLING
-]
-
-TEMP_UNITS = [
-    UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.CELSIUS
-]
-
-PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend({
-    vol.Required(CONF_USERNAME): cv.string,
-    vol.Required(CONF_PASSWORD): cv.string,
-    vol.Required('name'): cv.string,
-    vol.Optional('system', default=0): cv.positive_int,
-    vol.Optional('zone', default=0): cv.positive_int,
-    vol.Optional('min_temp'): vol.Coerce(float),
-    vol.Optional('max_temp'): vol.Coerce(float),
-    vol.Optional('cloud_svc', default='lennox'): cv.string
-})
+PARALLEL_UPDATES = 1
+FANS = {0: FAN_AUTO, 1: FAN_ON, 2: "Circulate"}
+MODES = {0: HVACMode.OFF, 1: HVACMode.HEAT, 2: HVACMode.COOL, 3: HVACMode.HEAT_COOL}
+ACTIONS = {
+    0: HVACAction.IDLE,
+    1: HVACAction.HEATING,
+    2: HVACAction.COOLING,
+    3: HVACAction.IDLE,
+}
+PLATFORM_SCHEMA = BASE_SCHEMA.extend(
+    {
+        vol.Required("name"): cv.string,
+        vol.Required("username"): cv.string,
+        vol.Required("password"): cv.string,
+        vol.Optional("system", default=0): position,
+        vol.Optional("zone", default=0): position,
+        vol.Optional("cloud_svc", default="lennox"): provider,
+        vol.Optional("min_temp"): finite,
+        vol.Optional("max_temp"): finite,
+    }
+)
 
 
-def setup_platform(hass, config, add_entities, discovery_info=None):
-    """Set up the climate platform."""
-    from myicomfort.api import Tstat
-
-    username = config.get(CONF_USERNAME)
-    password = config.get(CONF_PASSWORD)
-    system = config.get('system')
-    zone = config.get('zone')
-    name = config.get('name')
-    min_temp = config.get('min_temp')
-    max_temp = config.get('max_temp')
-    service = config.get('cloud_svc')
-
-    tstat = Tstat(username, password, system, zone, service)
-    climate = [LennoxClimate(name, min_temp, max_temp, tstat)]
-
-    if tstat.connected:
-        add_entities(climate, True)
-    else:
-        _LOGGER.error('Failed to connect to thermostat cloud API.')
+async def async_setup_platform(
+    hass: HomeAssistant,
+    config: ConfigType,
+    async_add_entities: AddEntitiesCallback,
+    discovery_info: DiscoveryInfoType | None = None,
+) -> None:
+    """Import is staged by integration setup across all platforms."""
 
 
-class LennoxClimate(ClimateEntity):
-    """Class for Lennox iComfort WiFi thermostat."""
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ComfortEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    runtime = entry.runtime_data
+    runtime.add_zone = lambda g, n: async_add_entities([ComfortClimate(g, n)])
+    runtime.reconcile()
 
-    def __init__(self, name, min_temp, max_temp, api):
-        """Initialize the climate device."""
-        self._name = name
-        self._api = api
-        self._min_temp = min_temp
-        self._max_temp = max_temp
 
-    def update(self):
-        """Update data from the thermostat API."""
-        self._api.pull_status()
+def _index(mapping: Mapping[int, str], value: str) -> int:
+    for key, item in mapping.items():
+        if item == value:
+            return key
+    raise invalid("unsupported")
 
-    @property
-    def extra_state_attributes(self):
-        """Return device specific state attributes."""
-        data = {}
-        data["system_waiting"] = True if self._api.state == 3 else False
-        return data
+
+class ComfortClimate(ZoneEntity, ClimateEntity):
+    # HA checks both feature flags before passing a requested new mode.
+    _attr_supported_features = (
+        Feature.TARGET_TEMPERATURE
+        | Feature.TARGET_TEMPERATURE_RANGE
+        | Feature.FAN_MODE
+        | Feature.PRESET_MODE
+    )
+
+    def __init__(self, gateway: Gateway, number: int) -> None:
+        super().__init__(gateway, number)
+        self._attr_hvac_modes = list(MODES.values())
+        self._attr_fan_modes = list(FANS.values())
+        self._attr_preset_modes = [PRESET_NONE, PRESET_AWAY]
 
     @property
-    def name(self):
-        """Return the name of the climate device."""
-        return self._name
+    def native_temperature_unit(self) -> str:
+        return UNITS[
+            self.zone.settings.unit if self.zone else self.preferences.get("unit", 0)
+        ]
 
     @property
-    def unique_id(self):
-        """Return unique_id for this system/zone"""
-        return self._api.serial_number + 'z' + str(self._api.zone)
+    def min_temp(self) -> float:
+        return limits(self.preferences, UNITS.index(self.native_temperature_unit))[0]
 
     @property
-    def supported_features(self):
-        """Return the list of supported features."""
-        return SUPPORT_FLAGS
+    def max_temp(self) -> float:
+        return limits(self.preferences, UNITS.index(self.native_temperature_unit))[1]
 
     @property
-    def temperature_unit(self):
-        """Return the unit of measurement."""
-        return TEMP_UNITS[self._api.temperature_units]
+    def native_current_temperature(self) -> float | None:
+        return self.zone.temperature if self.zone else None
 
     @property
-    def min_temp(self):
-        """Return the minimum temperature."""
-        if self._min_temp is not None:
-            return self._min_temp
-        return super().min_temp
+    def current_humidity(self) -> float | None:
+        return self.zone.humidity if self.zone else None
 
     @property
-    def max_temp(self):
-        """Return the maximum temperature."""
-        if self._max_temp is not None:
-            return self._max_temp
-        return super().max_temp
+    def hvac_mode(self) -> HVACMode | None:
+        if not self.zone:
+            return None
+        return (
+            HVACMode.HEAT
+            if self.zone.settings.mode == 4
+            else MODES[self.zone.settings.mode]
+        )
 
     @property
-    def target_temperature(self):
-        """Return the temperature we try to reach."""
-        if self._api.op_mode == 1 or self._api.op_mode == 4:
-            return min(self._api.set_points)
-        if self._api.op_mode == 2:
-            return max(self._api.set_points)
+    def native_target_temperature(self) -> float | None:
+        if self.zone and self.hvac_mode == HVACMode.HEAT:
+            return self.zone.settings.heat
+        if self.zone and self.hvac_mode == HVACMode.COOL:
+            return self.zone.settings.cool
         return None
 
     @property
-    def current_temperature(self):
-        """Return the current temperature."""
-        return self._api.current_temperature
+    def native_target_temperature_high(self) -> float | None:
+        return (
+            self.zone.settings.cool
+            if self.zone and self.hvac_mode == HVACMode.HEAT_COOL
+            else None
+        )
 
     @property
-    def target_temperature_high(self):
-        """Return the highbound target temperature we try to reach."""
-        if self._api.op_mode == 3:
-            return max(self._api.set_points)
-        return None
+    def native_target_temperature_low(self) -> float | None:
+        return (
+            self.zone.settings.heat
+            if self.zone and self.hvac_mode == HVACMode.HEAT_COOL
+            else None
+        )
 
     @property
-    def target_temperature_low(self):
-        """Return the lowbound target temperature we try to reach."""
-        if self._api.op_mode == 3:
-            return min(self._api.set_points)
-        return None
+    def hvac_action(self) -> HVACAction | None:
+        if not self.zone or self.zone.state is None:
+            return None
+        if self.zone.state == 0 and self.hvac_mode == HVACMode.OFF:
+            return HVACAction.OFF
+        return ACTIONS[self.zone.state]
 
     @property
-    def current_humidity(self):
-        """Return the current humidity."""
-        return self._api.current_humidity
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "cloud_stale": self.coordinator.data.get(self.number) is None,
+            "system_waiting": self.zone.state == 3
+            if self.zone and self.zone.state is not None
+            else None,
+        }
 
     @property
-    def hvac_mode(self):
-        """Return the current hvac operation mode."""
-        if self._api.op_mode == 4:
-            return HVACMode.HEAT
-        return HVAC_MODES[self._api.op_mode]
+    def preset_mode(self) -> str | None:
+        return (PRESET_AWAY if self.zone.away else PRESET_NONE) if self.zone else None
 
     @property
-    def hvac_modes(self):
-        """Return the list of available hvac operation modes."""
-        return HVAC_MODES
+    def fan_mode(self) -> str | None:
+        return FANS[self.zone.settings.fan] if self.zone else None
 
-    @property
-    def hvac_action(self):
-        """Return the current hvac state/action."""
-        if self._api.state == 3:
-            return HVACAction.IDLE
-        return HVAC_ACTIONS[self._api.state]
+    async def async_set_temperature(self, **kwargs: Any) -> None:
+        mode = kwargs.get("hvac_mode")
+        if all(
+            kwargs.get(k) is None
+            for k in ("temperature", "target_temp_low", "target_temp_high")
+        ):
+            raise invalid("shape")
+        await self.coordinator.execute(
+            self.number,
+            Command(
+                mode=_index(MODES, mode) if mode is not None else None,
+                temperature=kwargs.get("temperature"),
+                low=kwargs.get("target_temp_low"),
+                high=kwargs.get("target_temp_high"),
+            ),
+        )
 
-    @property
-    def preset_mode(self):
-        """Return the current preset mode."""
-        if self._api.away_mode == 1:
-            return PRESET_AWAY
-        return None
+    async def async_set_fan_mode(self, fan_mode: str) -> None:
+        await self.coordinator.execute(self.number, Command(fan=_index(FANS, fan_mode)))
 
-    @property
-    def preset_modes(self):
-        """Return a list of available preset modes."""
-        return [PRESET_NONE, PRESET_AWAY]
+    async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        await self.coordinator.execute(
+            self.number, Command(mode=_index(MODES, hvac_mode))
+        )
 
-    @property
-    def is_away_mode_on(self):
-        """Return the current away mode status."""
-        return self._api.away_mode
-
-    @property
-    def fan_mode(self):
-        """Return the current fan mode."""
-        return FAN_MODES[self._api.fan_mode]
-
-    @property
-    def fan_modes(self):
-        """Return the list of available fan modes."""
-        return FAN_MODES
-
-    def set_temperature(self, **kwargs):
-        """Set new target temperature. API expects a tuple."""
-        if not self._api.away_mode:
-            if ((kwargs.get(ATTR_TEMPERATURE) is not None) and (
-                self._api.op_mode != 3)):
-                self._api.set_points = (kwargs.get(ATTR_TEMPERATURE), )
-            else:
-                self._api.set_points = (kwargs.get(ATTR_TARGET_TEMP_LOW),
-                                        kwargs.get(ATTR_TARGET_TEMP_HIGH))
-
-    def set_fan_mode(self, fan_mode):
-        """Set new fan mode."""
-        if not self._api.away_mode:
-            self._api.fan_mode = FAN_MODES.index(fan_mode)
-
-    def set_hvac_mode(self, hvac_mode):
-        """Set new hvac operation mode."""
-        if not self._api.away_mode:
-            self._api.op_mode = HVAC_MODES.index(hvac_mode)
-
-    def set_preset_mode(self, preset_mode):
-        """Set new preset mode."""
-        if preset_mode == PRESET_AWAY:
-            self._turn_away_mode_on()
-        else:
-            self._turn_away_mode_off()
-
-    def _turn_away_mode_on(self):
-        """Turn away mode on."""
-        self._api.away_mode = 1
-
-    def _turn_away_mode_off(self):
-        """Turn away mode off."""
-        self._api.away_mode = 0
+    async def async_set_preset_mode(self, preset_mode: str) -> None:
+        if preset_mode not in (PRESET_AWAY, PRESET_NONE):
+            raise invalid("unsupported")
+        await self.coordinator.execute(
+            self.number, Command(away=preset_mode == PRESET_AWAY)
+        )

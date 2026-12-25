@@ -102,3 +102,7 @@ ENV/
 
 # Mac files
 .DS_Store
+
+.ruff_cache/
+.pytest_cache/
+coverage.json

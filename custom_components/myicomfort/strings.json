@@ -1,0 +1,168 @@
+{
+  "title": "Lennox iComfort WiFi and AirEase Comfort Sync",
+  "config": {
+    "step": {
+      "user": {
+        "data": {
+          "cloud_svc": "Cloud service",
+          "username": "Account username",
+          "password": "Password"
+        },
+        "data_description": {
+          "cloud_svc": "Choose the service used by your thermostat app.",
+          "username": "Enter your cloud sign-in name. Use the same account when updating credentials.",
+          "password": "Enter the current cloud password."
+        },
+        "title": "Connect your thermostat account"
+      },
+      "reauth_confirm": {
+        "data": {
+          "cloud_svc": "Cloud service",
+          "username": "Account username",
+          "password": "Password"
+        },
+        "data_description": {
+          "cloud_svc": "Choose the service used by your thermostat app.",
+          "username": "Enter your cloud sign-in name. Use the same account when updating credentials.",
+          "password": "Enter the current cloud password."
+        },
+        "title": "Sign in again"
+      },
+      "reconfigure": {
+        "data": {
+          "cloud_svc": "Cloud service",
+          "username": "Account username",
+          "password": "Password"
+        },
+        "data_description": {
+          "cloud_svc": "Choose the service used by your thermostat app.",
+          "username": "Enter your cloud sign-in name. Use the same account when updating credentials.",
+          "password": "Enter the current cloud password."
+        },
+        "title": "Update account credentials"
+      },
+      "confirm": {
+        "title": "Check each imported thermostat",
+        "description": "Confirm only after comparing each name with its gateway serial and zone in your existing registry. Cancel if any mapping differs.\n\n{zones}"
+      },
+      "import_auth": {
+        "title": "Sign in to import thermostats",
+        "description": "Enter the current cloud password. Correct any username errors in YAML and restart. Remove the old YAML after verifying the import.",
+        "data": {
+          "password": "Cloud password"
+        },
+        "data_description": {
+          "password": "Use the password for the account in YAML."
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Check the username and password.",
+      "wrong_account": "Use the original account and provider with at least one known gateway.",
+      "cannot_connect": "The service is unavailable. Try again later.",
+      "mapping": "Check the account and gateway identities. Remove conflicting entries before retrying. Check the Home Assistant logs for iComfort setup details.",
+      "no_devices": "The account returned no usable thermostats. Check the devices in the app. Check the Home Assistant logs for iComfort setup details."
+    },
+    "abort": {
+      "already_configured": "This account is already configured.",
+      "mapping": "The zone mapping could not be verified. Check the registry and YAML before retrying."
+    },
+    "progress": {
+      "retry_import": "The thermostat service is unavailable. Home Assistant will retry automatically. Review the zone mappings when it reconnects."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Choose a zone",
+        "data": {
+          "zone": "Gateway and zone"
+        },
+        "data_description": {
+          "zone": "Select the gateway serial followed by the zone number."
+        }
+      },
+      "limits": {
+        "title": "Zone settings",
+        "description": "Enter temperature limits in {unit}.",
+        "data": {
+          "enabled": "Enable this zone",
+          "name": "Zone name",
+          "min_temp": "Minimum temperature",
+          "max_temp": "Maximum temperature"
+        },
+        "data_description": {
+          "enabled": "Include this zone in Home Assistant.",
+          "name": "Optional label for this zone.",
+          "min_temp": "Lowest allowed setpoint.",
+          "max_temp": "Highest allowed setpoint."
+        }
+      }
+    },
+    "error": {
+      "limits": "Use finite values with the minimum below the maximum.",
+      "last_zone": "Keep at least one available zone enabled."
+    },
+    "abort": {
+      "unavailable": "Wait for a successful refresh and try again."
+    }
+  },
+  "exceptions": {
+    "read_only": {
+      "message": "This observation build only reads thermostat data. Use the thermostat or provider app to make changes."
+    },
+    "auth": {
+      "message": "Sign in again to restore access."
+    },
+    "unavailable": {
+      "message": "The thermostat service is unavailable. Wait for the next refresh."
+    },
+    "uncertain": {
+      "message": "The change could not be confirmed. Check the thermostat before sending another command."
+    },
+    "rejected": {
+      "message": "The cloud service rejected this change. Check the thermostat settings."
+    },
+    "pending": {
+      "message": "The previous command has not settled yet. Check the thermostat and wait for a refresh."
+    },
+    "range": {
+      "message": "Check the temperature limits and keep heat below cool."
+    },
+    "shape": {
+      "message": "Use one temperature for heat or cool and both limits for heat/cool. Select an active mode when off."
+    },
+    "away": {
+      "message": "Exit Away before changing settings."
+    },
+    "unsupported": {
+      "message": "Choose a supported mode."
+    },
+    "missing": {
+      "message": "Check the gateway connection and zone mapping before controlling this thermostat."
+    },
+    "unit_changed": {
+      "message": "The temperature unit changed. Review the new values before retrying."
+    }
+  },
+  "entity": {
+    "climate": {
+      "zone": {
+        "name": "Zone {number}",
+        "state_attributes": {
+          "fan_mode": {
+            "state": {
+              "circulate": "Circulate"
+            }
+          }
+        }
+      }
+    }
+  },
+  "issues": {
+    "mapping": {
+      "title": "Review iComfort thermostat mappings",
+      "description": "Compare the gateway serial and zone number in the cloud app and entity registry. Check for duplicate accounts, changed system order or conflicting YAML names, limits and passwords. Correct the mapping, then restart Home Assistant. Keep the original registry until every target is verified."
+    }
+  }
+}

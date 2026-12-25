@@ -1,0 +1,14 @@
+{
+  "entity": {
+    "climate": {
+      "zone": {
+        "default": "mdi:thermostat",
+        "state": {
+          "heat": "mdi:fire",
+          "cool": "mdi:snowflake",
+          "off": "mdi:power"
+        }
+      }
+    }
+  }
+}

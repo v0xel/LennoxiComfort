@@ -1,19 +1,7 @@
-# Lennox iComfort WiFi Component
-A custom component for Home Assistant to integrate with Lennox iComfort WiFi thermostats and AirEase Comfort Sync thermostats.
+# Lennox iComfort WiFi and AirEase Comfort Sync
 
-**Requirement:** You must have your thermostat linked to a myicomfort.com (Lennox) or mycomfortsync.com (AirEase) account for this integration to work.
+Legacy cloud thermostats with one climate entity per selected zone. S30 and E30 are unsupported.
 
-> **Please Note:** This component **does not** support the Lennox iComfort S30 or Lennox iComfort E30 thermostats.  
+This development candidate requires HA 2026.11.0 and includes its async client. See the [read-only Container test](LIVE-TEST.md) for a fresh installation. Back up before migrating YAML and verify each zone identity.
 
-## Basic Configuration
-In the 'configuration.yaml' file, add the following section:
-```yaml
-climate:
-  - platform: myicomfort
-    name: firstfloor
-    username: !secret cloudapi_username
-    password: !secret cloudapi_password
-```
-
-# Documentation
-Please visit the [GitHub Repository](https://github.com/thevoltagesource/LennoxiComfort) for full documentation.
+Read the [setup, migration and rollback guide](README.md).

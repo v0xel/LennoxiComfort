@@ -1,0 +1,4 @@
+{"tStatInfo":[
+  {"Zone_Number":0,"Pref_Temp_Units":0,"System_Status":0,"Operation_Mode":1,"Fan_Mode":0,"Away_Mode":0,"Indoor_Temp":71,"Indoor_Humidity":42,"Heat_Set_Point":67,"Cool_Set_Point":77},
+  {"Zone_Number":1,"Pref_Temp_Units":0,"System_Status":3,"Operation_Mode":4,"Fan_Mode":2,"Away_Mode":0,"Indoor_Temp":70,"Indoor_Humidity":null,"Heat_Set_Point":67,"Cool_Set_Point":77}
+]}

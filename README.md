@@ -1,101 +1,89 @@
-# Lennox iComfort WiFi Component
-A custom component for Home Assistant to integrate with Lennox iComfort WiFi thermostats and AirEase Comfort Sync thermostats.
+# Lennox iComfort WiFi and AirEase Comfort Sync
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/custom-components/hacs)
+Control manual heating, cooling, fan and Away settings from Home Assistant through the thermostat account you already use. Each gateway appears as a device. Each selected zone has one climate entity. You can monitor several floors together or adjust one room while leaving the others on their current settings.
 
-> **Please Note:** This component **does not** support the Lennox iComfort S30 or Lennox iComfort E30 thermostats. For those thermostats please check out [PeteRager's repository](https://github.com/PeteRager/lennoxs30).
+**Development candidate.** This branch requires Home Assistant 2026.11.0 or later and includes the async client inside the component folder. It has been tested with simulated cloud responses on Core 2026.11.0 and 2026.12.3. Use the [read-only Home Assistant Container guide](LIVE-TEST.md) for a first live test. Keep existing installations on their working release until hardware behavior and migration have been reviewed. Older releases advertised support back to HA 2022.12. This implementation uses the native temperature API introduced in the versions tested here.
 
-# Requirements
+The intended devices are legacy Lennox iComfort WiFi thermostats linked to myicomfort.com and AirEase Comfort Sync thermostats linked to mycomfortsync.com. **S30 and E30 are unsupported.** No physical model has been verified with this candidate. Internet access and a working provider account are required. The component does not discover local network devices or provide local control.
 
-- Home Assistant >= 2022.12
-- Thermostat linked to a myicomfort.com (Lennox) or mycomfortsync.com (AirEase) account
+## Installation and setup
 
-# Installation
-This integration is available in HACS for ease of installation.  
-If you wish to manually install this component, copy the 'myicomfort' folder and contents to &lt;HA config directory&gt;/custom_components/ 
+For development, follow [the offline test instructions](DEVELOPMENT.md). The GitHub repository contains the complete integration, including the [client and license](custom_components/myicomfort/_client/). No separate client installation is needed.
 
-# Configuration
-### Example configuation
+For a control-enabled installation after review, copy the GitHub release’s entire `custom_components/myicomfort` directory into your HA configuration's `custom_components` directory. Include the `_client`, translations and brand folders and restart HA. Use a single installation method.
+
+1. Confirm you can see the intended thermostats in the provider app. Existing YAML users should follow the migration steps below first.
+2. In **Settings → Devices & services → Add integration**, search for **iComfort**.
+3. Choose **Lennox** or **AirEase**, enter the cloud username and current password, then submit. Use the same provider and username for reauthentication or **Reconfigure**. Each provider and username pair has one entry. A gateway can belong to only one entry.
+4. Compare the reported modes, temperatures, gateway and zone numbers with the app. Verify every automation target before enabling control. A new account follows newly discovered gateways and zones. An imported account keeps its explicit selections.
+
+### Zone settings
+
+Open **Configure** and choose the gateway serial and zone. The optional name labels that zone. Existing entity registry names take priority. Clear a temperature limit to restore the default. Disabling a zone omits it from this account's climate platform. Keep at least one available zone enabled.
+
+Enter finite limits in the displayed thermostat unit. The minimum must be lower than the maximum. The default HA limits are 7–35 °C (44.6–95 °F). A single configured limit uses the default for the other side. Limits are converted if the thermostat preference changes. A °F thermostat can have a minimum of 55 and maximum of 90 while HA displays °C. HA converts service temperatures from its display unit. For cross-unit requests the integration rounds only the requested targets to the nearest 0.5 °C or 1 °F in the thermostat unit. These increments are provisional. Readback still checks all settings exactly. Choose values inside the equipment's own limits. Hardware step sizes and minimum heat/cool separation beyond strict ordering remain unverified.
+
+## Upgrade from YAML
+
+1. Make a full HA backup including configuration, secrets, registries and the installed component. Record the working HA, component and client versions. Keep the backup private. Pause automations that can write to the thermostat.
+2. Record your existing entity IDs, unique IDs, areas, disabled zones and thermostat names. Confirm gateway order in the app. Leave the original YAML in place during the first start.
+3. Review the import prompt in **Devices & services**. Each group uses `cloud_svc` (default `lennox`), `username` and `password`. Each row has a required `name`, zero-based `system` and `zone` (both default to 0), and optional native `min_temp` and `max_temp`. Use one password per account. The system index selects a discovered gateway. The zone must match an explicit returned zone number.
+4. Confirm only if the displayed names and serial-plus-zone IDs match your earlier records. Cancel on any discrepancy. Inspect **Settings → System → Repairs**, correct the source configuration, and restart. A missing or reordered gateway, mismatched original name, conflicting account or unnumbered zone needs review. There is no fallback to zone zero.
+5. Check the original entity IDs, names, limits, areas, disabled flags and automation references. HA can prefix the friendly name with the gateway name. The zone label and registry overrides are retained. Check any templates comparing `friendly_name` and prefer stable entity IDs. Existing IDs retain the form `<serial>z<zone>`. YAML starts an import and never creates a second controller. Repeat imports leave the existing entry intact. Remove the matching YAML rows once all selections are verified, restart twice, and recheck before resuming automations. Use the UI for future changes.
+
+If the cloud is temporarily unreachable during import, HA retries after one minute and doubles the interval up to 15 minutes. A rejected password opens a password prompt. After recovery, review the same account's mappings before confirming. Correct username errors in YAML and restart. An unusable selected gateway blocks the import for that account. An unused gateway does not shift system indexes.
+
+**Rollback.** Stop thermostat automations, disable the new entry, restore the private pre-import backup and the previous compatible HA, integration and dependency versions together. The 3.4.1 baseline used `myicomfort==0.7.0`. Restart, verify registry IDs and ensure there is just one controller before resuming. A synthetic registry restore has been tested. A real installation restore is still required.
+
+## Actions and examples
+
+Use standard climate actions. Replace the example entity with your own. These examples use HA display units of °F. Set a single target in heat or cool, or supply both range limits in heat/cool. When off, include an active mode in the temperature request. In heat/cool mode the low target must stay below the high target. In a single mode the inactive target can overlap the active target. When a bridge sends both a single target and a range, the effective mode determines which targets are applied.
+
 ```yaml
-climate:
-  - platform: myicomfort
-    name: firstfloor
-    username: !secret cloudapi_username
-    password: !secret cloudapi_password
-    system: 0
-    zone: 0
-    min_temp: 55
-    max_temp: 90
-    cloud_svc: airease
+action: climate.set_temperature
+target:
+  entity_id: climate.downstairs
+data:
+  hvac_mode: cool
+  temperature: 72
 ```
 
-### Platform Parameters
-| Name | Type | Requirement | Default | Description |
-| ---- | ---- | ----------- | ------- | ----------- |
-| name | string | required | none | Entity name |
-| username | string | required | none | Cloud service account username |
-| password | string | required | none | Cloud service account password |
-| system | integer | optional | `0` | Select the system for integration if you have multiple on the account. |
-| zone | integer | optional | `0` | Select the zone for integration if the selected system has multiple zones. |
-| min_temp | integer | optional | `45` | Minimum temperature HA can set. |
-| max_temp | integer | optional | `95` | Maximum temperature HA can set. |
-| cloud_svc | string | optional | `lennox` | Cloud service selection - use `lennox` or `airease` | 
-
-### Multiple zones or systems
-Add additional entries under climate for each additional system or zone.
 ```yaml
-climate:
-  - platform: myicomfort
-    name: Downstairs
-    username: !secret cloudapi_username
-    password: !secret cloudapi_password
-    system: 0 
-    zone: 0 
-    min_temp: 55
-    max_temp: 90
-    cloud_svc: lennox
-  - platform: myicomfort
-    name: ManCave
-    username: !secret cloudapi_username
-    password: !secret cloudapi_password
-    system: 0 
-    zone: 1 
-    min_temp: 45
-    max_temp: 75
-    cloud_svc: lennox
-  - platform: myicomfort
-    name: Upstairs
-    username: !secret cloudapi_username
-    password: !secret cloudapi_password
-    system: 1 
-    zone: 0 
-    min_temp: 65
-    max_temp: 80
-    cloud_svc: airease
+action: climate.set_temperature
+target:
+  entity_id: climate.downstairs
+data:
+  hvac_mode: heat_cool
+  target_temp_low: 65
+  target_temp_high: 78
 ```
 
-# Notes
+Use `climate.set_hvac_mode` with `heat`, `cool`, `heat_cool` or `"off"`. Use `climate.set_fan_mode` with `auto`, `"on"` or `Circulate`. Use `climate.set_preset_mode` with `away` or `none`. The Away request addresses the gateway. Expect other zones to be affected and verify them in the app. Set Away temperatures at the thermostat. Exit Away before setting mode, fan or targets. A zone with a valid identity and settings can request exit even if a sibling has an invalid reading. Check any unavailable siblings in the app. Entering Away requires valid readings for all returned zones.
 
-### Humidity 
-The humidity is exposed to HA as an attribute of the climate entity but since the device doesn't support set_humdity, most of the thermostat cards won't display it. The template platform can be used to capture the humidity and make it accessible as a sensor. You can use the [Simple Thermostat card](https://github.com/nervetattoo/simple-thermostat) to add the sensor to a thermostat card.
-
-Below is a an example to expose the current humidity as a sensor. The climate device is named 'lennox' and the resulting sensor is 'lennox_humidity'.
 ```yaml
-template:
-  - sensor:
-    - name: lennox_humidity
-      unit_of_measurement: '%'
-      state: '{{ states.climate.lennox.attributes.current_humidity | float }}'
+action: climate.set_preset_mode
+target:
+  entity_id: climate.downstairs
+data:
+  preset_mode: none
 ```
 
-### HA 0.96 to 2021.4 
-There were minor changes to the climate platform between 0.96 and 2021.4. You can read thru release notes in this repository to find a version that works for you.
+For a morning automation, exit Away and wait for successful completion before requesting a target. Use standard state triggers and conditions to detect unavailable zones or monitor `current_humidity` when reported. There are no custom triggers, conditions or actions. Humidity is read-only. Waiting appears as idle with `system_waiting` true. Emergency heat displays as heat. Temperature and fan changes preserve it. An explicit `climate.set_hvac_mode` action selecting `heat` switches to normal heating. Separate power actions, schedules, humidity control and switching into emergency heat are unavailable.
 
-### HA 0.95 or older
-If for some reason you are still running HA 0.95 or older, you can still integrate with your thermostat. You just need to grab one of the older code sets from here: https://github.com/thevoltagesource/LennoxiComfort-archive
+## Updates and troubleshooting
 
-# Credits
-My code is built on the work of Jerome Avondo (ut666)
-- API: https://github.com/ut666/LennoxPy
-- HA Component: https://github.com/ut666/Homeassistant/tree/master/custom_components/climate
-- Lennox Cloud API details: https://github.com/ut666/LennoxThermoPi-II
+- **Freshness.** Each gateway polls every 60 seconds. Zones share one read per temperature unit. Account inventory is checked every 15 minutes. A failed GET can retry once, including an empty list, invalid JSON or a temporary authentication failure on a previously working session. Provider cooldowns apply across the account.
+- **Brief outages.** If a regular poll fails or drops a zone, HA can show that zone's last confirmed values for one missed poll. The sample must be at most two minutes old when reused. The entity attribute `cloud_stale` becomes true. Automations that need a current reading should check that it is false. A second miss makes the affected zone unavailable. A successful poll restores it automatically. HA never uses a stale sample to verify a command. A reported room temperature can be unknown even when mode and targets are current.
+- **Inventory changes.** An omitted gateway can still report readings while writes are suspended. Two consecutive complete inventories must omit it before HA allows removal. An inventory with malformed gateway rows cannot confirm removal. YAML import stops on ambiguous identities and retries empty cloud responses.
+- **Cannot connect.** Check internet access and the provider app. A cloud outage can delay setup. When some gateways respond, HA can configure the healthy ones and keep checking the others. An authentication failure affects the entire account. If HA requests authentication, sign in again with the original account. Use **Reconfigure** to change a password before it expires.
+- **Missing zones.** Check enabled zones and explicit YAML selections. The integration requires unambiguous zone numbers. A partial row can affect just one zone. When identities conflict, HA can still display unambiguous zones but blocks gateway writes. On known mixed-unit gateways a failed request for one unit can leave the other unit working. Search **Settings → System → Logs** for `iComfort setup` to see the failed field and reason, even if no entry was created. An unknown system status leaves HVAC action unknown while retaining the zone. Check Repairs before deleting any registry records.
+- **Rejected or uncertain action.** The integration reads fresh settings before a full write, then checks the resulting cloud state up to three times over at most 15 seconds. It skips confirmed no-ops. A disconnect or unknown reply triggers the same readback without repeating the write. If the result remains uncertain, HA reports an error. Check the app and wall thermostat before retrying. A fresh read must reconcile the change or follow the settling window before another merge. A simultaneous wall edit can still race a full write. Cloud confirmation does not prove the equipment has started.
+- **Diagnostics.** Download diagnostics from the entry menu to inspect request and retry counts, sample age, stale zones, inventory gaps, identity conflicts and pending commands. Review the download before sharing. Keep passwords, raw responses, serial numbers and backups private.
+
+## Removal
+
+Pause dependent automations. Remove legacy YAML rows so the import will not restart. Delete the entry in **Devices & services** to remove its entities and associations, then remove the component through HACS or remove the manually installed directory and restart HA. This leaves the cloud account and physical thermostat settings intact.
+
+## Credits
+
+Built on Jacob Southard's integration and the original work of [Jerome Avondo](https://github.com/ut666/LennoxPy). See the [MIT license](LICENSE).

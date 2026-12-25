@@ -1,6 +1,4 @@
 {
-  "name": "Lennox iComfort WiFi Thermostat Integration",
-  "domains": ["climate"],
-  "homeassistant": "2022.12.0",
-  "iot_class": "Cloud Polling"
+  "name": "Lennox iComfort WiFi and AirEase Comfort Sync",
+  "homeassistant": "2026.11.0"
 }
