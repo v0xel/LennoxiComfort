@@ -84,6 +84,7 @@ class Client:
         self._user = username
         self._auth = aiohttp.encode_basic_auth(username, password)
         self._blocked_until = 0.0
+        self._inventory_lock = asyncio.Lock()
         self._units: dict[str, frozenset[int]] = {}
         self._systems: tuple[str, ...] = ()
         self.incomplete_inventory = False
@@ -125,7 +126,7 @@ class Client:
             ) as response:
                 status = response.status
                 if status == 401:
-                    raise InvalidCredentials
+                    raise InvalidCredentials("HTTP 401")
                 retry = response.headers.get("Retry-After")
                 if status == 429 or (status == 503 and retry):
                     self._blocked_until = max(
@@ -133,11 +134,11 @@ class Client:
                     )
                     if write and status == 503:
                         raise Uncertain
-                    raise RateLimited
+                    raise RateLimited(f"HTTP {status}")
                 if 400 <= status < 500 and status != 408:
-                    raise Rejected
+                    raise Rejected(f"HTTP {status}")
                 if not 200 <= status < 300:
-                    raise Unavailable
+                    raise Unavailable(f"HTTP {status}")
                 data = envelope(await response.json(content_type=None), endpoint)
                 if data is False:
                     raise Rejected
@@ -156,10 +157,19 @@ class Client:
             if write and isinstance(exc, SelectionError):
                 raise Uncertain from None
             raise
-        except (TimeoutError, aiohttp.ClientError, Unavailable):
+        except Unavailable:
             if write:
                 raise Uncertain from None
-            raise Unavailable from None
+            raise
+        except (TimeoutError, aiohttp.ClientError) as exc:
+            if write:
+                raise Uncertain from None
+            reason = (
+                "request timed out"
+                if isinstance(exc, TimeoutError)
+                else "network request failed"
+            )
+            raise Unavailable(reason) from None
 
     async def _get[T](
         self,
@@ -186,25 +196,46 @@ class Client:
         await asyncio.sleep(random.uniform(0.1, 0.4))
         return parse(await self._request(endpoint, params))
 
-    async def discover(self, *, strict: bool = False) -> tuple[str, ...]:
-        self._systems, self.incomplete_inventory = await self._get(
+    async def _inventory(self, *, strict: bool) -> tuple[tuple[str, ...], bool]:
+        return await self._get(
             "GetSystemsInfo",
             {"UserId": self._user},
             lambda data: parse_systems(data, strict=strict),
             retry_if=lambda inventory: not inventory[0],
         )
-        # A damaged list cannot confirm that a previously seen device is gone.
-        listed = frozenset(self._systems)
-        if self.incomplete_inventory:
-            self.readable |= listed
-            self._last_inventory |= listed
-        else:
-            self.readable = self._last_inventory | listed
-            self._last_inventory = listed
-        return self._systems
+
+    async def discover(self, *, strict: bool = False) -> tuple[str, ...]:
+        async with self._inventory_lock:
+            self._systems, self.incomplete_inventory = await self._inventory(
+                strict=strict
+            )
+            # A damaged list cannot confirm that a previously seen device is gone.
+            listed = frozenset(self._systems)
+            if self.incomplete_inventory:
+                self.readable |= listed
+                self._last_inventory |= listed
+            else:
+                self.readable = self._last_inventory | listed
+                self._last_inventory = listed
+            return self._systems
 
     def listed(self, serial: str) -> bool:
         return serial in self._systems
+
+    async def recheck_listing(self, serial: str) -> bool:
+        """Reconfirm an omitted gateway without counting another scheduled miss."""
+        async with self._inventory_lock:
+            if self.listed(serial):
+                return True
+            if serial not in self.readable:
+                return False
+            serials, _ = await self._inventory(strict=True)
+            if serial not in serials:
+                return False
+            # Only restore this existing binding. Runtime owns new discoveries.
+            self._systems += (serial,)
+            self._last_inventory |= {serial}
+            return True
 
     async def snapshot(self, serial: str) -> Snapshot:
         if serial not in self.readable:

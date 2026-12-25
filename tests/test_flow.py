@@ -581,3 +581,44 @@ async def test_empty_cloud_document_during_import_recovers(hass, cloud, monkeypa
     assert preview["step_id"] == "confirm" and not hass.config_entries.async_entries(
         DOMAIN
     )
+
+
+@pytest.mark.parametrize("status", [302, 403, 404, 429, 500])
+@pytest.mark.parametrize("discovery", [True, False])
+async def test_http_setup_error_is_safe_and_specific(
+    hass, cloud, caplog, status, discovery
+):
+    serial = "private-gateway"
+    cloud.systems = [{"Gateway_SN": serial}]
+    cloud.rows[serial] = cloud.rows.pop("gw")
+    cloud.failed["GetSystemsInfo" if discovery else serial] = status
+    result = await begin(
+        hass, data=dict(LOGIN, username="private-user", password="private-password")
+    )
+    assert result["errors"] == {"base": "cannot_connect"}
+    stage = "gateway discovery" if discovery else "thermostat status"
+    warnings = [
+        r.getMessage() for r in caplog.records if "iComfort setup" in r.getMessage()
+    ]
+    assert warnings == [f"iComfort setup check failed. HTTP {status} during {stage}"]
+    assert "private-" not in caplog.text
+    assert all(not args["allow_redirects"] for _, _, args in cloud.calls)
+    assert not hass.config_entries.async_entries(DOMAIN)
+
+
+@pytest.mark.parametrize("timeout", [True, False])
+async def test_setup_transport_errors_exclude_exception_content(
+    hass, cloud, caplog, timeout
+):
+    import aiohttp
+
+    async def fail(path):
+        error = TimeoutError if timeout else aiohttp.ClientConnectionError
+        raise error("private-body https://private-host/")
+
+    cloud.hook = fail
+    result = await begin(hass, data=LOGIN)
+    assert result["errors"] == {"base": "cannot_connect"}
+    reason = "request timed out" if timeout else "network request failed"
+    assert f"{reason} during gateway discovery" in caplog.text
+    assert "private-" not in caplog.text

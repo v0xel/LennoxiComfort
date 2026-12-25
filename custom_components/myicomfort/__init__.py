@@ -155,6 +155,7 @@ class Runtime:
         if self._inventory.locked() or self.closed:
             return
         async with self._inventory:
+            previously_listed = {s for s in self.gateways if self.client.listed(s)}
             try:
                 serials = await self.client.discover()
             except InvalidCredentials as exc:
@@ -185,6 +186,10 @@ class Runtime:
                         gateway.async_set_update_error(
                             ClientError("Gateway missing from inventory")
                         )
+                elif gateway.active and (
+                    serial in previously_listed
+                ) != self.client.listed(serial):
+                    gateway.async_update_listeners()
             for serial in serials:
                 if serial in self.gateways or (
                     selection is not None and serial not in selection

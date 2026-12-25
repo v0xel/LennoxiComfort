@@ -547,21 +547,31 @@ async def test_fresh_wall_mode_and_away(hass, entry, cloud):
     assert exc.value.translation_key == "away" and len(cloud.puts) == 2
 
 
-async def test_inventory_grace_is_read_only(hass, entry, cloud):
+async def test_inventory_grace_rechecks_before_control(hass, entry, cloud):
     runtime = entry.runtime_data
     cloud.systems.clear()
     await runtime.inventory(datetime.now())
-    cloud.systems.append({"Gateway_SN": "gw"})
+    assert not hass.states.get(eid(hass)).attributes["gateway_listed"]
     for temp in (72, 73):
         cloud.rows["gw"][0]["Indoor_Temp"] = temp
         await gateway(entry).async_refresh()
         assert hass.states.get(eid(hass)).attributes["current_temperature"] == temp
-    with pytest.raises(ServiceValidationError):
+    with pytest.raises(ServiceValidationError) as exc:
         await service(hass, "fan_mode", fan_mode="on")
-    assert not cloud.puts
-    await runtime.inventory(datetime.now())
+    assert exc.value.translation_key == "unlisted"
+    assert not cloud.puts and gateway(entry).active
+    cloud.systems.append({"Gateway_SN": "gw"})
+    cloud.rows["gw"][0]["Heat_Set_Point"] = 69
+    cloud.calls.clear()
     await service(hass, "fan_mode", fan_mode="on")
-    assert len(cloud.puts) == 1
+    assert [name for _, name, _ in cloud.calls] == [
+        "GetSystemsInfo",
+        "GetTStatInfoList",
+        "SetTStatInfo",
+        "GetTStatInfoList",
+    ]
+    assert cloud.puts[0]["json"]["Heat_Set_Point"] == 69
+    assert hass.states.get(eid(hass)).attributes["gateway_listed"]
 
 
 async def test_converted_targets_round_only_requested_values(
@@ -718,3 +728,104 @@ async def test_identity_lost_during_readback_never_replays(
     assert exc.value.translation_key == "uncertain" and len(cloud.puts) == 1
     assert gateway(entry).pending and not gateway(entry).last_update_success
     assert hass.states.get(eid(hass)).state == "unavailable"
+
+
+async def test_recheck_listing_cannot_redirect_or_activate_unknown_gateway(
+    hass, entry, cloud
+):
+    runtime = entry.runtime_data
+    cloud.systems.clear()
+    await runtime.inventory(datetime.now())
+    cloud.systems.append({"Gateway_SN": "different"})
+    with pytest.raises(ServiceValidationError) as err:
+        await service(hass, "fan_mode", fan_mode="on")
+    assert err.value.translation_key == "unlisted"
+    assert not await runtime.client.recheck_listing("different")
+    assert not runtime.client.listed("different")
+    assert not cloud.puts
+    cloud.failed["GetSystemsInfo"] = 503
+    with pytest.raises(HomeAssistantError) as err:
+        await service(hass, "fan_mode", fan_mode="on")
+    assert err.value.translation_key == "unavailable"
+    assert not cloud.puts and not runtime.client.listed("gw")
+    cloud.failed.clear()
+    cloud.systems = [{"Gateway_SN": "gw"}]
+    await runtime.inventory(datetime.now())
+    assert hass.states.get(eid(hass)).attributes["gateway_listed"]
+
+
+@pytest.mark.parametrize(
+    "unit,request_temp,stored",
+    [(1, 20.3, 20.5), (0, 70.5, 70), (0, 70.5, 71), (1, 20.3, 20.3)],
+)
+async def test_same_unit_precision_and_rounding(
+    hass, entry, cloud, unit, request_temp, stored, monkeypatch
+):
+    from homeassistant.util.unit_system import METRIC_SYSTEM
+
+    monkeypatch.setattr(
+        "custom_components.myicomfort.coordinator.VERIFY_DELAYS", (0, 0, 0)
+    )
+    g = gateway(entry)
+    z = cloud.rows["gw"][0]
+    if unit:
+        hass.config.units = METRIC_SYSTEM
+        for row in cloud.rows["gw"]:
+            row.update(
+                Pref_Temp_Units=1, Indoor_Temp=20, Heat_Set_Point=19, Cool_Set_Point=25
+            )
+        await g.async_refresh()
+
+    async def round_temperature(path):
+        if path == "GetTStatInfoList" and cloud.puts:
+            z["Heat_Set_Point"] = stored
+
+    cloud.hook = round_temperature
+    await service(hass, "temperature", temperature=request_temp)
+    assert (
+        len(cloud.puts) == 1 and cloud.puts[0]["json"]["Heat_Set_Point"] == request_temp
+    )
+    assert g.data.get(0).settings.heat == stored and not g.pending
+    await service(hass, "fan_mode", fan_mode="on")
+    assert cloud.puts[-1]["json"]["Heat_Set_Point"] == stored
+
+
+@pytest.mark.parametrize(
+    "requested,reported,other",
+    [(67.2, 67, 77), (70.4, 70.3, 77), (70.4, 71, 77), (70.4, 70, 76)],
+)
+async def test_same_unit_mismatch_stays_uncertain(
+    hass, entry, cloud, requested, reported, other, monkeypatch
+):
+    monkeypatch.setattr(
+        "custom_components.myicomfort.coordinator.VERIFY_DELAYS", (0, 0, 0)
+    )
+
+    async def change(path):
+        if path == "GetTStatInfoList" and cloud.puts:
+            cloud.rows["gw"][0].update(Heat_Set_Point=reported, Cool_Set_Point=other)
+
+    cloud.hook = change
+    with pytest.raises(HomeAssistantError) as err:
+        await service(hass, "temperature", temperature=requested)
+    assert err.value.translation_key == "uncertain"
+    assert gateway(entry).pending and len(cloud.puts) == 1
+
+
+def test_rounded_range_must_stay_ordered_and_inside_limits():
+    from dataclasses import replace
+
+    from custom_components.myicomfort._client.models import Settings, Snapshot, Zone
+    from custom_components.myicomfort.coordinator import Pending
+
+    previous = Settings(1, 3, 0, 19, 25)
+    requested = replace(previous, heat=20.2, cool=20.7)
+    pending = Pending(0, requested, None, 1, frozenset({0}), previous, (18, 26))
+    confirmed = replace(previous, heat=20, cool=20.5)
+    snapshot = Snapshot("gw", (Zone(0, confirmed, False, 0, 21, None),))
+    assert pending.matches(snapshot)
+    assert not replace(pending, bounds=(20.1, 26)).matches(snapshot)
+    collapsed = replace(pending, settings=replace(requested, heat=20.3))
+    assert not collapsed.matches(
+        Snapshot("gw", (Zone(0, replace(confirmed, heat=20.5), False, 0, 21, None),))
+    )

@@ -2,7 +2,7 @@
 
 This guide is for a new iComfort installation on an existing HA Container. Use **myicomfort-monitor.zip** for this test. It includes the async client, requires no pip install or YAML, and blocks thermostat writes even if HA shows controls. The regular source folder permits writes. The monitor build still signs into the provider, polls the cloud and creates normal HA configuration and registry records.
 
-**Use the latest read-only build.** Check the archive with `shasum -a 256 myicomfort-monitor.zip` on macOS or `sha256sum myicomfort-monitor.zip` on Linux before copying it. The December 25 cloud resilience build has SHA-256 `1e51f9167d5059ece28eff8e836cb0e8fe44d507a1e01f9de5ccd729f0aa8b32`. Earlier copies have different retry and freshness behavior.
+**Use the latest read-only build.** Check the archive with `shasum -a 256 myicomfort-monitor.zip` on macOS or `sha256sum myicomfort-monitor.zip` on Linux before copying it. The December 25 setup logging build has SHA-256 `1d8d4fed11d471f02828d1f0ae1fe3d22e245c42bd15696c42793854cb05d07d`. Use this copy for HTTP failure diagnostics.
 
 ## 1. Prepare the host
 
@@ -60,9 +60,9 @@ docker restart "$HA"
 
 **If the cloud stumbles**, a retry can raise `read_retries` even when a reading is current. If `stale_zones` is positive or the climate entity shows `cloud_stale`, wait another polling cycle before comparing values. Report whether the zone recovered. A second miss makes the zone unavailable. Report `incomplete_inventory` if it is true. Leave the provider connection alone during this test.
 
-**If setup fails or a zone is missing**, open **Settings → System → Logs** and search for `iComfort setup`. The component can report a rejected field before it creates an entry. For example, `Zone_Number missing or invalid` means the integration could not establish the zone identity. `Away_Mode missing or unsupported code` means the component could not safely interpret the preset. A warning about `System_Status` leaves the HVAC action unknown. A working gateway can appear while another fails, so compare counts even when sign-in succeeds.
+**If setup fails or a zone is missing**, open **Settings → System → Logs** and search for `iComfort setup`. The component can report a failed request or rejected field before it creates an entry. For example, `HTTP 302 during gateway discovery` indicates a redirect that HA declined to follow. `HTTP 403 during thermostat status` means the cloud refused the status request. Timeouts and network failures also identify the stage. For example, `Zone_Number missing or invalid` means the integration could not establish the zone identity. `Away_Mode missing or unsupported code` means the component could not safely interpret the preset. A warning about `System_Status` leaves the HVAC action unknown. A working gateway can appear while another fails, so compare counts even when sign-in succeeds.
 
-Send only the error shown in the form and the field and reason from the iComfort warning. If there is no such warning, say so. Skip downloading diagnostics if HA never created an entry. Keep full logs, account details and screenshots private. Stop if the mapping is unclear.
+Send only the error shown in the form and the status or field and reason from the iComfort warning. If there is no such warning, say so. Skip downloading diagnostics if HA never created an entry. Keep full logs, account details and screenshots private. Stop if the mapping is unclear.
 
 **First report** — send the Core version, provider, expected and actual zone counts, whether readings agree, and the counters above. This is enough for the first review. No test account is required for that report.
 

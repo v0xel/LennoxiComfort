@@ -16,7 +16,7 @@ uv pip install --python .test/bin/python homeassistant==2026.12.3 pytest-asyncio
 .test/bin/python scripts/check_monitor.py
 ```
 
-Repeat with homeassistant==2026.11.0. The coverage check requires over 95% in each module and 100% for config_flow.py. The archive check extracts `dist/myicomfort-monitor.zip` into a temporary directory, starts HA there, exercises sign-in, field-level warnings before entry creation, stale readings and recovery, and asserts the HA and client guards prevent all PUTs. The ZIP is for [observation only](LIVE-TEST.md). The source folder has controls enabled.
+Repeat with homeassistant==2026.11.0. The coverage check requires over 95% in each module and 100% for config_flow.py. The archive check extracts `dist/myicomfort-monitor.zip` into a temporary directory, starts HA there, exercises sign-in, HTTP status and field-level warnings before entry creation, stale readings and recovery, and asserts the HA and client guards prevent all PUTs. The ZIP is for [observation only](LIVE-TEST.md). The source folder has controls enabled.
 
 To reproduce the old behavior independently, use a separate environment from the parent directory. Keep commit 84c1524 available in the integration's history.
 
@@ -42,4 +42,4 @@ Use the simulated provider in [the fixture](tests/conftest.py) to inject faults.
 
 ## Assumptions to verify before release
 
-The legacy service URLs and full PUT field names come from the tagged client. An explicit Zone_Number in each status row, zero-based numbering, per-unit reads, ordered dual targets, cross-unit rounding increments, accepted success bodies, gateway-wide Away and the readback window are provisional. Test each provider with authorized equipment before distribution. Do not use mock responses as evidence of a working thermostat. Confirm that account usernames have the assumed case-insensitive identity and gateway IDs cannot be reused across tenants.
+The legacy service URLs and full PUT field names come from the tagged client. An explicit Zone_Number in each status row, zero-based numbering, per-unit reads, ordered dual targets, native rounding increments and tie handling, accepted success bodies, gateway-wide Away and the readback window are provisional. Test each provider with authorized equipment before distribution. Do not use mock responses as evidence of a working thermostat. Confirm that account usernames have the assumed case-insensitive identity and gateway IDs cannot be reused across tenants.

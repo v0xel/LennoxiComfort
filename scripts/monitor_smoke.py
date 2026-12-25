@@ -66,3 +66,20 @@ async def test_setup_warning_before_entry(hass, cloud, caplog):
     assert result["errors"] == {"base": "no_devices"}
     assert "Away_Mode missing or unsupported code" in caplog.text
     assert "secret-value" not in caplog.text and not cloud.puts
+
+
+@pytest.mark.parametrize(
+    "endpoint,status,stage",
+    [("GetSystemsInfo", 302, "gateway discovery"), ("gw", 500, "thermostat status")],
+)
+async def test_http_warning_before_entry(hass, cloud, caplog, endpoint, status, stage):
+    cloud.failed[endpoint] = status
+    result = await hass.config_entries.flow.async_init(
+        "myicomfort", context={"source": "user"}, data=LOGIN
+    )
+    assert result["errors"] == {"base": "cannot_connect"}
+    warnings = [
+        r.getMessage() for r in caplog.records if "iComfort setup" in r.getMessage()
+    ]
+    assert warnings == [f"iComfort setup check failed. HTTP {status} during {stage}"]
+    assert not cloud.puts

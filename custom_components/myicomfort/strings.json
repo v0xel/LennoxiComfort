@@ -59,7 +59,7 @@
     "error": {
       "invalid_auth": "Check the username and password.",
       "wrong_account": "Use the original account and provider with at least one known gateway.",
-      "cannot_connect": "The service is unavailable. Try again later.",
+      "cannot_connect": "The service is unavailable. Check the Home Assistant logs for iComfort setup details and try again later.",
       "mapping": "Check the account and gateway identities. Remove conflicting entries before retrying. Check the Home Assistant logs for iComfort setup details.",
       "no_devices": "The account returned no usable thermostats. Check the devices in the app. Check the Home Assistant logs for iComfort setup details."
     },
@@ -137,6 +137,9 @@
     },
     "unsupported": {
       "message": "Choose a supported mode."
+    },
+    "unlisted": {
+      "message": "The cloud still omits this gateway from your account. Check the provider app before retrying."
     },
     "missing": {
       "message": "Check the gateway connection and zone mapping before controlling this thermostat."

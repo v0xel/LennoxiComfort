@@ -123,6 +123,22 @@ class Pending:
     away: bool | None
     deadline: float
     siblings: frozenset[int]
+    previous: Settings
+    bounds: tuple[float, float]
+
+    def _target_matches(self, before: float, requested: float, actual: float) -> bool:
+        if requested == actual:
+            return True
+        if (
+            requested == before
+            or actual == before
+            or not self.bounds[0] <= actual <= self.bounds[1]
+        ):
+            return False
+        # Allow either nearest grid point on a tie. A small arbitrary drift
+        # or an unchanged pre-write reading cannot confirm a rounded request.
+        step = 0.5 if self.settings.unit == 1 else 1.0
+        return actual % step == 0 and abs(requested - actual) <= step / 2
 
     def matches(self, snapshot: Snapshot) -> bool:
         if snapshot.ambiguous:
@@ -134,7 +150,17 @@ class Pending:
                 and all(z.away == self.away for z in snapshot.zones)
             )
         z = snapshot.get(self.number)
-        return z is not None and z.settings == self.settings and not z.away
+        if z is None or z.away:
+            return False
+        actual = z.settings
+        expected = self.settings
+        return (
+            (actual.unit, actual.mode, actual.fan)
+            == (expected.unit, expected.mode, expected.fan)
+            and (actual.mode != 3 or actual.heat < actual.cool)
+            and self._target_matches(self.previous.heat, expected.heat, actual.heat)
+            and self._target_matches(self.previous.cool, expected.cool, actual.cool)
+        )
 
 
 class Gateway(DataUpdateCoordinator[Snapshot]):
@@ -242,6 +268,8 @@ class Gateway(DataUpdateCoordinator[Snapshot]):
             sent = False
             async with self._io:
                 try:
+                    if not await self.client.recheck_listing(self.serial):
+                        raise invalid("unlisted")
                     previous = self.data
                     snapshot = await self._read()
                     self.async_set_updated_data(snapshot)
@@ -280,6 +308,8 @@ class Gateway(DataUpdateCoordinator[Snapshot]):
                         command.away,
                         monotonic() + VERIFY_SECONDS,
                         frozenset(zone.number for zone in snapshot.zones),
+                        fresh.settings,
+                        bounds,
                     )
                     sent = True
                     self.writes += 1
@@ -304,7 +334,8 @@ class Gateway(DataUpdateCoordinator[Snapshot]):
                     # change. Verify with the same GET budget, never another PUT.
                     self.failure = "Uncertain"
                 except ClientError as exc:
-                    self.pending = None
+                    if sent:
+                        self.pending = None
                     self.failure = type(exc).__name__
                     raise HomeAssistantError(
                         translation_domain=DOMAIN,

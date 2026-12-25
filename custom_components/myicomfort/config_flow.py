@@ -28,7 +28,6 @@ from ._client.exceptions import (
     InvalidCredentials,
     Malformed,
     MissingPayload,
-    Rejected,
     SelectionError,
     Unavailable,
 )
@@ -68,8 +67,11 @@ async def validate(
             )
         if not serials:
             raise MissingPayload("Systems empty")
-    except (Malformed, SelectionError) as exc:
-        _LOGGER.warning("iComfort setup check failed. %s", exc)
+    except ClientError as exc:
+        _LOGGER.warning(
+            "iComfort setup check failed. %s during gateway discovery",
+            str(exc) or type(exc).__name__,
+        )
         raise
     snapshots = {}
     failure: ClientError = Unavailable()
@@ -79,10 +81,12 @@ async def validate(
             continue
         try:
             snapshot = await client.snapshot(serial)
-        except (Unavailable, Malformed, SelectionError, Rejected) as exc:
-            if isinstance(exc, (Malformed, SelectionError)):
-                _LOGGER.warning("iComfort setup check failed. %s", exc)
-            if positions is not None:
+        except ClientError as exc:
+            _LOGGER.warning(
+                "iComfort setup check failed. %s during thermostat status",
+                str(exc) or type(exc).__name__,
+            )
+            if isinstance(exc, InvalidCredentials) or positions is not None:
                 raise
             failure = exc
             continue

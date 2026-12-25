@@ -159,6 +159,7 @@ class ComfortClimate(ZoneEntity, ClimateEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return {
+            "gateway_listed": self.coordinator.client.listed(self.coordinator.serial),
             "cloud_stale": self.coordinator.data.get(self.number) is None,
             "system_waiting": self.zone.state == 3
             if self.zone and self.zone.state is not None
