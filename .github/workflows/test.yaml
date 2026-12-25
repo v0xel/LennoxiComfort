@@ -10,7 +10,7 @@ jobs:
   hacs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: hacs/action@main
         with:
           category: integration
@@ -22,8 +22,8 @@ jobs:
       matrix:
         core: ["2026.8.3", "2026.9.0", "2026.10.4", "2026.11.0", "2026.12.3", "pre"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - name: Install Home Assistant and test tools

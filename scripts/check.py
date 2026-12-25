@@ -13,6 +13,7 @@ def read(path):
 
 manifest = read(COMPONENT / "manifest.json")
 assert manifest["domain"] == COMPONENT.name
+assert manifest["categories"] == ["climate.thermostats_heating"]
 assert manifest["iot_class"] == "cloud_polling"
 assert manifest["config_flow"] is True
 assert manifest["requirements"] == []

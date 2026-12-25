@@ -1,6 +1,7 @@
 {
   "domain": "myicomfort",
   "name": "Lennox iComfort WiFi and AirEase Comfort Sync",
+  "categories": ["climate.thermostats_heating"],
   "codeowners": ["@thevoltagesource"],
   "config_flow": true,
   "documentation": "https://github.com/thevoltagesource/LennoxiComfort",
