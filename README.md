@@ -6,7 +6,9 @@ Control manual heating, cooling, fan and Away settings from Home Assistant throu
 
 The intended devices are legacy Lennox iComfort WiFi thermostats linked to myicomfort.com and AirEase Comfort Sync thermostats linked to mycomfortsync.com. **S30 and E30 are unsupported.** Internet access and a working provider account are required. The component does not discover local network devices or provide local control.
 
-One live read-only test on HA Container 2026.12.3 confirmed sign-in, single-zone Lennox readings matching the app and two scheduled updates. Two later state lookups using the original entity ID missed, although a fresh registry lookup found the zone. Entity ID continuity still needs a live recheck. AirEase, multiple zones, migration and thermostat control remain unverified on real installations.
+**Live testing.** On one single-zone Lennox iComfort WiFi installation with HA Container 2026.12.3, readings matched the Lennox app. The owner saw a one-degree target change and both mode changes (Heat → Off → Heat) appear in the app after using HA. All 61 checks during a separate hour of monitoring found the same entity and device. Two earlier lookup misses remain unexplained.
+
+Physical equipment operation, cooling, fan and Away commands, AirEase, multiple zones and YAML migration still need live verification.
 
 ## Installation and setup
 
