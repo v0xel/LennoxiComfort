@@ -1,5 +1,7 @@
 # Lennox iComfort WiFi and AirEase Comfort Sync for Home Assistant
 
+*I used AI tools to help develop and test most of the changes in this fork and to write the documentation below.*
+
 Control a legacy cloud thermostat from a Home Assistant dashboard or automation. Each gateway appears as a device, with one `climate` entity per selected zone. You can set temperatures, change heating and cooling modes, adjust the fan and manage Away mode.
 
 This fork builds on **Jacob Southard’s [LennoxiComfort v3.4.1](https://github.com/thevoltagesource/LennoxiComfort/tree/v3.4.1)** and the earlier work of **[Jerome Avondo](https://github.com/ut666)**. See [project history and credits](#project-history-and-credits) for the original integration, client and contributors.
