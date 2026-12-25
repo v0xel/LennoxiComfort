@@ -101,3 +101,70 @@ async def test_http_warning_before_entry(hass, cloud, caplog, endpoint, status, 
     ]
     assert warnings == [f"iComfort setup check failed. HTTP {status} during {stage}"]
     assert not cloud.puts
+
+
+async def test_single_zone_registry_during_polling(hass, cloud):
+    """Check both the original state lookup and fresh registry lookups."""
+    import asyncio
+    from datetime import datetime, timedelta
+
+    from homeassistant.util.unit_system import METRIC_SYSTEM
+
+    hass.config.units = METRIC_SYSTEM
+    cloud.rows["gw"] = [dict(cloud.rows["gw"][0], Indoor_Temp=69, Heat_Set_Point=69)]
+    result = await hass.config_entries.flow.async_init(
+        "myicomfort", context={"source": "user"}, data=LOGIN
+    )
+    await hass.async_block_till_done()
+    entry = result["result"]
+    registry = er.async_get(hass)
+
+    def binding():
+        (entity,) = er.async_entries_for_config_entry(registry, entry.entry_id)
+        return entity.entity_id, entity.unique_id, entity.device_id
+
+    original = binding()
+    gateway = entry.runtime_data.gateways["gw"]
+    assert gateway.update_interval == timedelta(minutes=1)
+
+    async def check_sample(reads):
+        assert binding() == original
+        state = hass.states.get(original[0])
+        assert state is not None and state.state == "heat"
+        attrs = state.attributes
+        assert attrs["current_temperature"] == attrs["temperature"] == 20.6
+        assert attrs["hvac_action"] == "idle" and attrs["fan_mode"] == "auto"
+        assert not attrs["cloud_stale"] and attrs["gateway_listed"]
+        data = await async_get_config_entry_diagnostics(hass, entry)
+        (health,) = data["gateways"]
+        assert data["read_only"] and not data["read_retries"]
+        assert health["reads"] == reads and health["writes"] == 0
+        assert health["zones"] == 1 and not health["ambiguous_identity"]
+        assert not cloud.puts
+
+    await check_sample(1)
+    # Exercise HA's scheduler at an accelerated interval with identical responses.
+    polled = asyncio.Event()
+
+    async def on_request(endpoint):
+        if endpoint == "GetTStatInfoList":
+            if gateway.reads == 3:
+                gateway.update_interval = None
+            polled.set()
+
+    cloud.hook = on_request
+    gateway.update_interval = timedelta(seconds=1)
+    gateway.async_set_updated_data(gateway.data)
+    async with asyncio.timeout(10):
+        for reads in (2, 3):
+            await polled.wait()
+            polled.clear()
+            await hass.async_block_till_done()
+            await check_sample(reads)
+    cloud.hook = None
+    await entry.runtime_data.inventory(datetime.now())
+    await hass.async_block_till_done()
+    await check_sample(3)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await check_sample(1)

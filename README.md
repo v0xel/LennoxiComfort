@@ -4,7 +4,9 @@ Control manual heating, cooling, fan and Away settings from Home Assistant throu
 
 **Development candidate.** This branch requires Home Assistant 2026.8.3 or later and includes the async client inside the component folder. It has been tested with simulated cloud responses on Core 2026.8.3, 2026.9.0, 2026.10.4, 2026.11.0 and 2026.12.3. Use the [read-only Home Assistant Container guide](LIVE-TEST.md) for a first live test. Keep existing installations on their working release until hardware behavior and migration have been reviewed. The same folder works across the tested versions. HA 2026.8.3 needs no extra packages.
 
-The intended devices are legacy Lennox iComfort WiFi thermostats linked to myicomfort.com and AirEase Comfort Sync thermostats linked to mycomfortsync.com. **S30 and E30 are unsupported.** No physical model has been verified with this candidate. Internet access and a working provider account are required. The component does not discover local network devices or provide local control.
+The intended devices are legacy Lennox iComfort WiFi thermostats linked to myicomfort.com and AirEase Comfort Sync thermostats linked to mycomfortsync.com. **S30 and E30 are unsupported.** Internet access and a working provider account are required. The component does not discover local network devices or provide local control.
+
+One live read-only test on HA Container 2026.12.3 confirmed sign-in, single-zone Lennox readings matching the app and two scheduled updates. Two later state lookups using the original entity ID missed, although a fresh registry lookup found the zone. Entity ID continuity still needs a live recheck. AirEase, multiple zones, migration and thermostat control remain unverified on real installations.
 
 ## Installation and setup
 
