@@ -2,7 +2,7 @@
 
 This guide is for a new iComfort installation on an existing HA Container. Use **myicomfort-monitor.zip** for this test. It includes the async client, requires no pip install or YAML, and blocks thermostat writes even if HA shows controls. The regular source folder permits writes. The monitor build still signs into the provider, polls the cloud and creates normal HA configuration and registry records.
 
-**Use the latest read-only build.** Check the archive with `shasum -a 256 myicomfort-monitor.zip` on macOS or `sha256sum myicomfort-monitor.zip` on Linux before copying it. The December 25 build for HA 2026.8.3 and later has SHA-256 `27c49eb1c2861bb6b7b913fda9defa106707396c5daaa339a4203383f3b0d7e5`. Earlier copies require a newer HA version.
+**Use the latest read-only build.** Check the archive with `shasum -a 256 myicomfort-monitor.zip` on macOS or `sha256sum myicomfort-monitor.zip` on Linux before copying it. The December 25 build for HA 2026.8.3 and later has SHA-256 `f206f95cc4c31055ac58079c9e20eb0a8ba11622c4d565f1c6bf3a784db2d6d6`. Earlier copies require a newer HA version.
 
 Build the read-only archive from the repository root with `python3 scripts/monitor.py`. The ZIP is generated locally in `dist/`. For the control-enabled archive, see [development and validation](DEVELOPMENT.md).
 
@@ -70,9 +70,9 @@ Send only the error shown in the form and the status or field and reason from th
 
 ## Switching builds on an existing installation
 
-Use this only after verifying the monitor and deciding to enable control. **Existing automations and clients can send real thermostat commands as soon as Core restarts.** Check their targets, retain a backup and save the original monitor ZIP. The December 25 control ZIP has SHA-256 `e4b0c9bfdea03b98a141a6e1a117f9a9c085f3d35f8b56bb7511e9a2c0573010`. Its 19 files match the monitor except for `myicomfort/_client/__init__.py`. That module sets `READ_ONLY = False`. Both builds have the same version.
+Use this only after verifying the monitor and deciding to enable control. **Existing automations and clients can send real thermostat commands as soon as Core restarts.** Check their targets, retain a backup and save the original monitor ZIP. The December 25 control ZIP has SHA-256 `865333ab96ae2ff887ee546e649903722328fb52f6ddac642343ac5ea4dc1815`. Its 21 files match the monitor except for `myicomfort/_client/__init__.py`. That module sets `READ_ONLY = False`. Both builds have the same version.
 
-For this exact pair, verify the hashes of both ZIPs and compare the installed files against the current ZIP. Stop on any unexpected difference. Extract the destination ZIP in a private directory. Replace only the changed file under `/config/custom_components/myicomfort/_client/` using an atomic rename in that directory. Check all 19 installed files against the destination ZIP. Restart only the HA container. Keep the existing config entry and login. Reloading the entry alone can leave the old Python module in memory.
+For this exact pair, verify the hashes of both ZIPs and compare the installed files against the current ZIP. Stop on any unexpected difference. Extract the destination ZIP in a private directory. Replace only the changed file under `/config/custom_components/myicomfort/_client/` using an atomic rename in that directory. Check all 21 installed files against the destination ZIP. Restart only the HA container. Keep the existing config entry and login. Reloading the entry alone can leave the old Python module in memory.
 
 Check the same climate entity and download entry diagnostics. Expect `read_only: false`, the expected available zones, and zero writes before any commands. Verify that reads advance on the next scheduled poll. Compare the mode, target and fan with the app. A successful startup verifies the build selection. Testing a real command is a separate step.
 

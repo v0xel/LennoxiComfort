@@ -21,6 +21,8 @@ FILES = (
     "translations/en.json",
     "brand/icon.png",
     "brand/icon@2x.png",
+    "brand/logo.png",
+    "brand/logo@2x.png",
     "_client/__init__.py",
     "_client/client.py",
     "_client/exceptions.py",

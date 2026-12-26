@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from struct import unpack
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components" / "myicomfort"
@@ -24,12 +25,12 @@ assert read(ROOT / "hacs.json") == {
     "name": manifest["name"],
     "homeassistant": "2026.8.3",
 }
-for size, suffix in [(256, ""), (512, "@2x")]:
-    header = (COMPONENT / f"brand/icon{suffix}.png").read_bytes()[:24]
-    assert (
-        header.startswith(b"\x89PNG\r\n\x1a\n")
-        and header[16:] == size.to_bytes(4, "big") * 2
-    )
+for kind, width, height in (("icon", 256, 256), ("logo", 384, 249)):
+    for scale, suffix in ((1, ""), (2, "@2x")):
+        image = COMPONENT / f"brand/{kind}{suffix}.png"
+        header = image.read_bytes()[:24]
+        assert header[:16] == b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR", image
+        assert unpack(">II", header[16:]) == (width * scale, height * scale), image
 report = read(ROOT / "coverage.json")["files"]
 for module in sorted(COMPONENT.rglob("*.py")):
     result = report[module.relative_to(ROOT).as_posix()]["summary"]

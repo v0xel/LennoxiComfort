@@ -33,12 +33,11 @@ cd LennoxiComfort
 
 [Offline CI](.github/workflows/test.yaml) uses the bundled client and also checks the latest available prerelease or stable HA, HACS and [hassfest](.github/workflows/hassfest.yaml).
 
-The [thermostat artwork](artwork/thermostat.svg) is an original placeholder for maintainer review. Render with ImageMagick from the integration root.
+## Thermostat artwork
 
-```sh
-magick -background none -density 384 artwork/thermostat.svg -resize 256x256 -strip PNG32:custom_components/myicomfort/brand/icon.png
-magick -background none -density 384 artwork/thermostat.svg -resize 512x512 -strip PNG32:custom_components/myicomfort/brand/icon@2x.png
-```
+The [iComfort Wi-Fi SVG](artwork/icomfort-wifi.svg) is the editable source. The screen readings are part of the illustration. Both builds ship the four transparent PNGs in [brand/](custom_components/myicomfort/brand/). Keep the SVG outside the installed component.
+
+For future exports, preserve the square canvas for the 256 × 256 and 512 × 512 icons. Trim the clear space above and below the thermostat for the 384 × 249 and 768 × 498 logos. Keep both resolutions at the same aspect ratio. Follow the [Home Assistant brand image guidance](https://contributors.home-assistant.io/core/integrations/brands/).
 
 ## Home Assistant compatibility
 

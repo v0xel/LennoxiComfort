@@ -16,6 +16,9 @@ variant = "control" if control else "monitor"
 with TemporaryDirectory() as tmp:
     work = Path(tmp)
     with ZipFile(ROOT / "dist" / f"myicomfort-{variant}.zip") as archive:
+        for image in (ROOT / "custom_components/myicomfort/brand").glob("*.png"):
+            if archive.read(f"myicomfort/brand/{image.name}") != image.read_bytes():
+                raise ValueError(f"Packaged artwork differs from {image.name}")
         archive.extractall(work / "custom_components")
     tests = work / "tests"
     tests.mkdir()
